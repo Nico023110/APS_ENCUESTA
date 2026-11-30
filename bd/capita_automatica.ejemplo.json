@@ -1,0 +1,18 @@
+{
+  "carpeta": "C:\\Users\\USUARIO\\Desktop\\BASES_POBLACION_EAPB",
+  "baseEsperada": "host-de-la-base/nombre",
+  "cuenta": "usuario@entidad.gov.co",
+  "remitentes": [
+    "persona@eps.com",
+    "@eps.com"
+  ],
+  "desde": "2026-11-01",
+  "caidaMaxima": 0.2,
+  "aumentoMaximo": 0.35,
+  "correo": false,
+  "descargas": "C:\\Users\\USUARIO\\Downloads",
+  "sitios": [
+    "outlook.cloud.microsoft",
+    "outlook.office.com"
+  ]
+}

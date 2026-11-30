@@ -35,7 +35,7 @@
 
 const { obtenerPool } = require('./_db');
 const { requerirSesion } = require('./_auth');
-const { leerFichasCompletas } = require('./_ficha_completa');
+const { leerFichasCompletas, nombresDeAcciones } = require('./_ficha_completa');
 const { construirReporte } = require('./_reporte_sispro');
 const { construirExcel } = require('./_excel_fichas');
 const { obtenerMotor } = require('./_validacion');
@@ -93,27 +93,6 @@ async function leerParametros(cliente) {
     subregion: typeof subregion === 'string' && /^\d{3}$/.test(subregion) ? subregion : null,
     nitPrestador: valor('nit_prestador_primario')
   };
-}
-
-/* Nombre de cada acción del plan, del catálogo (CUPS y NoCUPS). */
-async function nombresDeAcciones(cliente, fichas) {
-  const codigos = new Set();
-  fichas.forEach(function (leida) {
-    const e = leida.encuesta;
-    const planes = [e.planVivienda];
-    (e.familias || []).forEach(function (f) {
-      planes.push(f.planFamilia);
-      (f.integrantes || []).forEach(function (i) { planes.push(i.planPersona); });
-    });
-    planes.filter(Boolean).forEach(function (p) {
-      (p.acciones || []).forEach(function (a) { if (a.codigoAccion) codigos.add(String(a.codigoAccion)); });
-    });
-  });
-  const nombres = {};
-  if (codigos.size === 0) return nombres;
-  (await cliente.query('SELECT codigo, nombre FROM cat.cups WHERE codigo = ANY($1)', [Array.from(codigos)])).rows
-    .forEach(function (fila) { nombres[fila.codigo] = fila.nombre; });
-  return nombres;
 }
 
 async function enviarExcel(cliente, periodo, usuario, res) {

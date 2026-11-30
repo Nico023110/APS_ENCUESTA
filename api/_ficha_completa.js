@@ -541,4 +541,25 @@ async function leerFichaCompleta(cliente, fichaId) {
   return leidas.length > 0 ? leidas[0].encuesta : null;
 }
 
-module.exports = { leerFichaCompleta, leerFichasCompletas };
+/* Nombre de cada acción del plan, del catálogo (CUPS y NoCUPS). */
+async function nombresDeAcciones(cliente, fichas) {
+  const codigos = new Set();
+  fichas.forEach(function (leida) {
+    const e = leida.encuesta;
+    const planes = [e.planVivienda];
+    (e.familias || []).forEach(function (f) {
+      planes.push(f.planFamilia);
+      (f.integrantes || []).forEach(function (i) { planes.push(i.planPersona); });
+    });
+    planes.filter(Boolean).forEach(function (p) {
+      (p.acciones || []).forEach(function (a) { if (a.codigoAccion) codigos.add(String(a.codigoAccion)); });
+    });
+  });
+  const nombres = {};
+  if (codigos.size === 0) return nombres;
+  (await cliente.query('SELECT codigo, nombre FROM cat.cups WHERE codigo = ANY($1)', [Array.from(codigos)])).rows
+    .forEach(function (fila) { nombres[fila.codigo] = fila.nombre; });
+  return nombres;
+}
+
+module.exports = { leerFichaCompleta, leerFichasCompletas, nombresDeAcciones };

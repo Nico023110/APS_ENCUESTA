@@ -173,10 +173,14 @@
       const edad = registro ? Date.now() - Date.parse(registro.generada) : Infinity;
       if (registro && registro.version === VERSION_COPIA && edad < VIGENCIA_MS && !forzar) return registro;
 
+      /* La renovación que nadie pidió —al volver la señal o al abrir— no saca al
+         acceso a quien tiene la sesión vencida (segundoPlano, sesion.js). La
+         que se pide con el botón, sí. */
       return fetch(RUTA, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accion: 'copia' })
+        body: JSON.stringify({ accion: 'copia' }),
+        segundoPlano: !forzar
       }).then(function (respuesta) {
         if (!respuesta.ok) throw new Error('El servidor respondió ' + respuesta.status);
         return respuesta.json();

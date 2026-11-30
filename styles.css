@@ -524,9 +524,9 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 }
 
 /* ================= PANELES DE INICIO =================
-   Bajo el encabezado del bento, tres paneles en lugar de cuatro tejas
-   iguales: la población caracterizada (la cadena vivienda → hogar →
-   familia → persona), las viviendas por territorio y lo que pide atención.
+   Bajo el encabezado del bento: las dos consultas que se hacen antes de la
+   visita (¿ya fue caracterizada? y ¿capita con la Red Ladera?), las viviendas
+   por territorio y lo que pide atención.
    Cada panel es una carcasa blanca con su título; nada se levanta al pasar
    el cursor salvo lo que se puede pulsar. */
 .panel-inicio {
@@ -563,11 +563,12 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
   color: var(--ink-500);
 }
 
-.composicion { grid-column: 1 / -1; }
 .territorios { grid-column: span 7; }
 .atencion { grid-column: span 5; }
 
 /* ---- ¿Ya fue caracterizada? (base_previa.js) ----------------------------
+   Su formulario y su resultado los usa también ¿Capita con la Red Ladera?
+   (capita.js), para que las dos consultas se lean igual.
    Se consulta antes de abrir una ficha, por eso va justo bajo la acción
    principal. El campo es blanco con contorno firme, como todo lo que se llena;
    el resumen del resultado es lo primero que se lee y sólo avisa: ámbar si
@@ -624,6 +625,8 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 .previa-resumen--encontrada { background: var(--warn-50); box-shadow: inset 0 0 0 1px var(--warn-100); color: var(--warn-700); }
 .previa-resumen--libre { background: var(--ok-50); box-shadow: inset 0 0 0 1px var(--ok-100); color: var(--ok-700); }
 .previa-resumen--error { background: var(--ink-50); box-shadow: inset 0 0 0 1px var(--ink-150); color: var(--ink-600); }
+/* «No capita»: es una respuesta, no un error ni algo que falte. */
+.previa-resumen--no { background: var(--ink-50); box-shadow: inset 0 0 0 1px var(--ink-200); color: var(--ink-800); }
 .previa-resumen--espera { background: var(--brand-50); box-shadow: inset 0 0 0 1px var(--brand-100); color: var(--brand-700); }
 .previa-resumen__textos { display: grid; gap: 2px; min-width: 0; }
 .previa-resumen__titulo { font-size: var(--fs-h3); font-weight: 700; letter-spacing: -0.01em; }
@@ -701,6 +704,44 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 }
 .previa-copia__actualizar[hidden] { display: none; }
 
+/* ¿Capita con la Red Ladera?: de qué EAPB hay base y de qué mes. Va al pie,
+   donde la otra consulta dice qué copia tiene el teléfono: es lo que permite
+   leer bien un «no aparece». El estado se dice con el icono y con palabras,
+   no sólo con el color. */
+.capita-bases {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2) var(--s-3);
+  margin-top: var(--s-5);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--ink-100);
+}
+.capita-bases[hidden] { display: none; }
+.capita-bases__titulo { font-size: var(--fs-small); color: var(--ink-500); }
+.capita-bases__lista { display: flex; flex-wrap: wrap; gap: var(--s-2); list-style: none; margin: 0; padding: 0; }
+.capita-base {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: var(--r-chip);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--ink-200);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+.capita-base > i { font-size: 15px; line-height: 1; }
+.capita-base__eapb { font-weight: 600; color: var(--ink-800); }
+.capita-base__mes { color: var(--ink-500); }
+.capita-base--al-dia > i { color: var(--ok-700); }
+.capita-base--parcial { background: var(--warn-50); box-shadow: inset 0 0 0 1px var(--warn-100); }
+.capita-base--parcial > i,
+.capita-base--parcial .capita-base__mes { color: var(--warn-700); }
+.capita-base--falta { background: var(--ink-50); box-shadow: inset 0 0 0 1px var(--ink-150); }
+.capita-base--falta > i,
+.capita-base--falta .capita-base__eapb { color: var(--ink-500); }
+
 /* iOS hace zoom sobre un campo de menos de 16 px al tocarlo. */
 @media (max-width: 720px) {
   .ya-caracterizada__campo input { font-size: 16px; }
@@ -736,7 +777,7 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 }
 
 /* ---- Cadena: vivienda → hogar → familia → persona ----------------------
-   Cuatro niveles separados por un pelo vertical; sobre cada pelo, a la
+   La población caracterizada, en Reportes (tableros.js). Cuatro niveles separados por un pelo vertical; sobre cada pelo, a la
    altura de los iconos, un conector con el ángulo que dice «contiene». La
    cifra manda (40 px, 800); la razón que la sigue («1,2 por vivienda») es
    lo que convierte cuatro números en una sola población. */
@@ -6357,7 +6398,6 @@ html.hoja-indice-abierta { overflow: hidden; }
    cifras todavía no son las del equipo y laten tenues en lugar de afirmar
    un 0. */
 .bento[aria-busy="true"] .marcador__valor,
-.bento[aria-busy="true"] .cadena__valor,
 .bento[aria-busy="true"] .atencion__valor {
   opacity: 0.35;
   animation: cifraCargando 0.9s ease-in-out infinite alternate;
@@ -6369,7 +6409,6 @@ html.hoja-indice-abierta { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .bento[aria-busy="true"] .marcador__valor,
-  .bento[aria-busy="true"] .cadena__valor,
   .bento[aria-busy="true"] .atencion__valor { animation: none; }
 }
 
@@ -8433,8 +8472,9 @@ div.productividad__vacio p { margin: 0; max-width: 60ch; }
 }
 
 /* ---- Cadena y atención prioritaria -------------------------------------
-   La cadena es la de Inicio. Las tejas siguen su gramática: columnas con un
-   pelo entre ellas, sin tarjetas dentro de la tarjeta. */
+   Los estilos de la cadena están arriba, con los paneles de Inicio. Las tejas
+   siguen su gramática: columnas con un pelo entre ellas, sin tarjetas dentro
+   de la tarjeta. */
 .tablero-cadena .cadena__valor { font-variant-numeric: proportional-nums; }
 
 .tejas {

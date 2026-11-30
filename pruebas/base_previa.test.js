@@ -335,10 +335,10 @@ verificar('el permiso lo tienen todos los niveles', ['auxiliar_enfermeria', 'enf
   P.inicializar();
 
   verificar('con el permiso, el panel se muestra en Inicio', doc.getElementById('panelYaCaracterizada').hidden === false);
-  verificar('el panel está en Inicio, antes de la población caracterizada', (function () {
+  verificar('el panel está en Inicio, antes de las cifras', (function () {
     const panel = doc.getElementById('panelYaCaracterizada');
-    const composicion = doc.querySelector('#view-inicio .composicion');
-    return panel.closest('#view-inicio') && (panel.compareDocumentPosition(composicion) & w.Node.DOCUMENT_POSITION_FOLLOWING);
+    const territorios = doc.querySelector('#view-inicio .territorios');
+    return panel.closest('#view-inicio') && (panel.compareDocumentPosition(territorios) & w.Node.DOCUMENT_POSITION_FOLLOWING);
   })());
   const campo = doc.getElementById('textoBusquedaPrevia');
   verificar('documento: teclado numérico y ayuda', campo.getAttribute('inputmode') === 'numeric' &&
@@ -412,6 +412,83 @@ verificar('el permiso lo tienen todos los niveles', ['auxiliar_enfermeria', 'enf
 
   const sw = fs.readFileSync(path.join(RAIZ, 'sw.js'), 'utf8');
   verificar('la aplicación sin señal lleva cruce.js y base_previa.js', /'\/cruce\.js'/.test(sw) && /'\/base_previa\.js'/.test(sw));
+
+  /* ---------------------------------------------------------------- */
+  console.log('\n=== 6. Volver la señal con la sesión vencida (sesion.js) ===');
+
+  /* La página con su sesión de verdad. `estado` es lo que contesta el servidor
+     a la copia; lo demás de la API contesta bien. */
+  function conSesion(estado) {
+    const virtual = new (require('jsdom').VirtualConsole)();   // jsdom no navega: location.replace sólo avisa
+    const v = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/', virtualConsole: virtual }).window;
+    v.localStorage.setItem('aps_sesion_usuario', JSON.stringify({ id: 7, rol: 'enfermeria', nivel: 'profesional', nombre: 'Prueba',
+      documento: '1144099001', equipoCodigo: 'EBS033', equiposApoyoCodigos: [], permisos: roles.permisosDe('enfermeria'), debeCambiarClave: false }));
+    const pedidos = [];
+    let bovedaCerrada = 0;
+    v.BOVEDA = { abierta: function () { return true; }, alAbrir: function () {}, antesDeCerrar: function () {}, cerrar: function () { bovedaCerrada++; },
+      documento: function () { return '1144099001'; }, recibir: function () { return Promise.resolve(false); }, hayEntregaEnCamino: function () { return false; } };
+    v.Headers = Headers;
+    v.Request = Request;
+    v.fetch = function (ruta, conf) {
+      const texto = String(ruta);
+      pedidos.push({ ruta: texto, conf: conf });
+      const codigo = texto.indexOf('/api/base_previa') === 0 ? estado.codigo : 200;
+      const cuerpo = codigo === 200 ? { disponible: false, motivo: 'sin_base' } : codigo === 403 ? { error: 'x', codigo: 'clave_temporal' } : { error: 'x' };
+      const respuesta = { ok: codigo < 300, status: codigo, json: function () { return Promise.resolve(cuerpo); } };
+      respuesta.clone = function () { return respuesta; };
+      return Promise.resolve(respuesta);
+    };
+    v.eval(fs.readFileSync(path.join(RAIZ, 'sesion.js'), 'utf8'));
+    v.eval(fs.readFileSync(path.join(RAIZ, 'cruce.js'), 'utf8'));
+    v.eval(fs.readFileSync(path.join(RAIZ, 'base_previa.js'), 'utf8'));
+    v.BASE_PREVIA._paraPruebas.inicializar();
+    return {
+      w: v, pedidos: pedidos,
+      deLaCopia: function () { return pedidos.filter(function (p) { return p.ruta.indexOf('/api/base_previa') === 0; }); },
+      fuera: function () { return v.document.documentElement.classList.contains('sin-sesion') || v.localStorage.getItem('aps_sesion_usuario') === null || bovedaCerrada > 0; }
+    };
+  }
+  const pausa = function () { return new Promise(function (r) { setTimeout(r, 40); }); };
+  const callar = console.warn;
+  console.warn = function () {};
+
+  let s = conSesion({ codigo: 200 });
+  await pausa();
+  let antesDeLaSenal = s.deLaCopia().length;
+  s.w.dispatchEvent(new s.w.Event('online'));
+  await pausa();
+  verificar('al volver la señal con la sesión viva, la copia se renueva como siempre (RN-230.5)',
+    s.deLaCopia().length === antesDeLaSenal + 1 && JSON.parse(s.deLaCopia()[antesDeLaSenal].conf.body).accion === 'copia');
+  verificar('  con la cabecera anti-CSRF y sin que la marca viaje al navegador',
+    s.deLaCopia()[antesDeLaSenal].conf.headers.get('X-Requested-With') === 'fetch' && !('segundoPlano' in s.deLaCopia()[antesDeLaSenal].conf));
+
+  s = conSesion({ codigo: 401 });
+  await pausa();
+  antesDeLaSenal = s.deLaCopia().length;
+  s.w.dispatchEvent(new s.w.Event('online'));
+  await pausa();
+  verificar('con la sesión vencida no saca al acceso, ni cierra las fichas, ni olvida a la persona',
+    s.deLaCopia().length === antesDeLaSenal + 1 && !s.fuera());
+  s.w.document.getElementById('btnActualizarCopiaPrevia').dispatchEvent(new s.w.Event('click'));
+  await pausa();
+  verificar('  pero si la persona pide renovarla con el botón, sí se le pide entrar de nuevo', s.fuera());
+
+  s = conSesion({ codigo: 401 });
+  await pausa();
+  await s.w.fetch('/api/base_previa', { method: 'POST', body: '{}' });
+  await pausa();
+  verificar('un pedido normal con la sesión vencida sigue llevando al acceso', s.fuera());
+
+  s = conSesion({ codigo: 403 });
+  await pausa();
+  s.w.dispatchEvent(new s.w.Event('online'));
+  await pausa();
+  verificar('con la contraseña restablecida, la renovación tampoco interrumpe', !s.fuera());
+  console.warn = callar;
+
+  const marcados = fs.readdirSync(RAIZ).filter(function (f) { return /\.js$/.test(f); })
+    .filter(function (f) { return /segundoPlano/.test(fs.readFileSync(path.join(RAIZ, f), 'utf8')); });
+  verificar('sólo la copia sin señal usa el segundo plano', marcados.sort().join(',') === 'base_previa.js,sesion.js', marcados.join(','));
 
   console.log('\nPasadas: ' + pasadas + '   Fallidas: ' + fallidas);
   process.exit(fallidas > 0 ? 1 : 0);

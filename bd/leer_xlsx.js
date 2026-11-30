@@ -58,7 +58,8 @@ function entradasDelZip(buffer) {
   return entradas;
 }
 
-function leerEntrada(buffer, entradas, nombre) {
+/* `limite`: cuánto puede pesar ya descomprimida (un zip puede mentir). */
+function leerEntrada(buffer, entradas, nombre, limite) {
   const entrada = entradas.get(nombre);
   if (!entrada) return null;
   const p = entrada.local;
@@ -66,7 +67,7 @@ function leerEntrada(buffer, entradas, nombre) {
   const inicio = p + 30 + buffer.readUInt16LE(p + 26) + buffer.readUInt16LE(p + 28);
   const datos = buffer.subarray(inicio, inicio + entrada.comprimido);
   if (entrada.metodo === 0) return Buffer.from(datos);
-  if (entrada.metodo === 8) return zlib.inflateRawSync(datos);
+  if (entrada.metodo === 8) return zlib.inflateRawSync(datos, limite ? { maxOutputLength: limite } : undefined);
   throw new Error('Compresión no admitida en ' + nombre + ' (método ' + entrada.metodo + ').');
 }
 
@@ -110,18 +111,29 @@ function indiceDeColumna(referencia) {
 
 /* ---------- Libro ---------- */
 
+function hojasDelLibro(xmlLibro) {
+  const hojas = [];
+  const reHoja = /<sheet\b([^>]*)\/?>/g;
+  let m;
+  while ((m = reHoja.exec(xmlLibro)) !== null) {
+    hojas.push({ nombre: atributo(m[1], 'name'), relacion: atributo(m[1], 'r:id') });
+  }
+  return hojas;
+}
+
+/** @returns {string[]} los nombres de las hojas, en su orden. */
+function nombresDeHojas(buffer) {
+  const libro = leerEntrada(buffer, entradasDelZip(buffer), 'xl/workbook.xml');
+  return libro ? hojasDelLibro(libro.toString('utf8')).map(function (h) { return h.nombre; }) : [];
+}
+
 function rutaDeLaHoja(buffer, entradas, nombreHoja) {
   const libro = leerEntrada(buffer, entradas, 'xl/workbook.xml');
   const relaciones = leerEntrada(buffer, entradas, 'xl/_rels/workbook.xml.rels');
   if (!libro || !relaciones) return 'xl/worksheets/sheet1.xml';
 
-  const hojas = [];
-  const reHoja = /<sheet\b([^>]*)\/?>/g;
+  const hojas = hojasDelLibro(libro.toString('utf8'));
   let m;
-  const xmlLibro = libro.toString('utf8');
-  while ((m = reHoja.exec(xmlLibro)) !== null) {
-    hojas.push({ nombre: atributo(m[1], 'name'), relacion: atributo(m[1], 'r:id') });
-  }
   const elegida = nombreHoja
     ? hojas.find(function (h) { return h.nombre === nombreHoja; })
     : hojas[0];
@@ -210,4 +222,4 @@ function fechaDeSerial(serial) {
   return fecha.toISOString().slice(0, 10);
 }
 
-module.exports = { leerXlsx, fechaDeSerial, indiceDeColumna };
+module.exports = { leerXlsx, nombresDeHojas, entradasDelZip, leerEntrada, fechaDeSerial, indiceDeColumna };

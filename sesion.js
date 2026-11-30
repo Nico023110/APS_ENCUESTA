@@ -147,6 +147,12 @@
     if (!esApiPropia(url)) return fetchOriginal(entrada, opciones);
 
     const conf = Object.assign({}, opciones || {});
+    /* Un pedido que la persona no hizo —renovar una copia al volver la señal—
+       se marca «segundoPlano»: con la sesión vencida falla y nada más. Llevarla
+       al acceso por él la interrumpe a mitad de una ficha; lo pedirá el
+       siguiente paso que sí dé. Los datos se los niega el servidor igual. */
+    const segundoPlano = conf.segundoPlano === true;
+    delete conf.segundoPlano;
     const cabeceras = new Headers(conf.headers || (entrada instanceof Request ? entrada.headers : undefined));
     cabeceras.set('X-Requested-With', 'fetch');
     conf.headers = cabeceras;
@@ -155,6 +161,7 @@
 
     return fetchOriginal(entrada, conf).then(function (respuesta) {
       soltarLimite();
+      if (segundoPlano) return respuesta;
       if (respuesta.status === 401) {
         if (window.ACCESO_LOCAL) window.ACCESO_LOCAL.olvidarSesion();
         cerrarLocalmente('expirada');

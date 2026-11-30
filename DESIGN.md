@@ -302,17 +302,15 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   **módulo de sincronización** (icono teñido por estado, título y detalle, barra
   de avance mientras sube, y el botón «Sincronizar ahora» con la anatomía del
   CTA: azul lleno con fichas pendientes, fantasma con todo en la base, ocupado
-  al subir, apagado sin señal); la **cadena de población**
-  `span 12` (viviendas → hogares → familias → personas, separadas por un pelo
-  con un conector circular a la altura de los iconos y la razón «1,2 por
-  vivienda» bajo cada cifra); **viviendas por territorio** `span 7` (barras de
+  al subir, apagado sin señal); las **dos consultas** de antes de la visita,
+  `span 12` cada una; **viviendas por territorio** `span 7` (barras de
   10 px en azul de marca, cuadradas en la base, 4 px de radio en el extremo,
   cifra escrita en tinta, crecen por recorte sólo en la primera pintura) y
   **fichas que requieren atención** `span 5` (filas sobre lienzo; las que el
   historial filtra son botones con flecha); «Ver historial» a lo ancho. Bajo
   1040 px todo cae a `span 12` y el módulo de sincronización va al lado del
-  marcador; bajo 680, la cadena va de a dos sin pelos ni
-  conectores y el resto a una columna.
+  marcador; bajo 680, todo a una columna. La cadena de población
+  (viviendas → hogares → familias → personas) está en Reportes.
 - **Inicio: «¿Ya fue caracterizada?»** `span 12`, justo bajo la acción
   principal porque se consulta antes de abrir una ficha (RN-230). Tres
   píldoras (Documento, Dirección, Cerca de mí), el campo blanco de contorno
@@ -324,6 +322,13 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   la fecha y qué coincidió (mismo documento, misma dirección, a N m). Al pie,
   separado por un pelo, el estado de la copia para buscar sin señal. Bajo
   520 px el botón va debajo del campo, a lo ancho.
+- **Inicio: «¿Capita con la Red Ladera?»** `span 12`, debajo de la anterior y
+  con su misma anatomía (RN-231): campo, botón, resumen y tarjeta. Verde «Sí
+  capita», ámbar si hay una novedad o la base es de un mes anterior, ámbar «No
+  aparece en las bases cargadas» si falta alguna, y gris «No capita», que es
+  una respuesta y no un error. Al pie, separadas por un pelo, las bases por
+  EAPB como píldoras con icono, nombre y mes (al día, ámbar a medias o
+  atrasada, gris sin base): es lo que permite leer bien un «no aparece».
 - **Formulario: una sola página larga** en el orden del instrumento, con el
   índice siempre a la vista y `scroll-margin-top` compensando lo que queda
   pegado arriba (`--tope-anclas`). Con 1240 px o más el índice es una columna
@@ -466,6 +471,24 @@ se recorre la lista:
 - **«Arriba»:** botón flotante azul que aparece al bajar; en el celular, sólo
   la flecha, encima de las pestañas.
 
+### Ficha impresa (2026‑11‑25, `impresion.css`)
+Otra superficie: papel carta. Usa la misma letra, la tinta y el azul, pero **no
+se apoya en fondos**: la hoja se lee igual en blanco y negro y con «gráficos de
+fondo» apagado.
+- **La casilla del instrumento**: número de ítem en monoespaciada azul, la
+  pregunta en `--ink-600` y la respuesta debajo en 600. Un renglón tiene doce
+  partes; la cifra pide 3, lo corto 4, lo mediano 6 y la lista larga el renglón
+  entero. Las preguntas nunca se reordenan para llenar huecos.
+- **Selección múltiple** con el visto en verde oscuro, en columnas si cabe.
+- **Placa numerada** de 24 px y filete por parte (1 a 6), como las bandas del
+  formulario; subsección en tinte azul muy claro con contorno.
+- **Cinta** con contorno azul al comienzo de cada familia y de cada persona:
+  de quién es la hoja. Cada una empieza en página nueva.
+- **Ámbar** para lo que falta («Tenga en cuenta», «Sin respuesta»); la prioridad
+  y la conducta de una alerta, en píldora de contorno con su palabra.
+- En pantalla, la hoja flota sobre `--ink-150` con una barra fija: «Volver» e
+  «Imprimir o guardar PDF». Bajo 720 px, a una columna y las tablas en tarjetas.
+
 ### Cierre de la ficha (2026‑11‑17)
 - **Validación de completitud:** un resumen («N datos pendientes en M
   secciones») y los pendientes agrupados por sección en grupos plegables con
@@ -545,7 +568,7 @@ aplicación.
   porcentaje a 27/800 con su pista en `--brand-100` justo debajo —a la misma
   altura en toda la fila, tres por fila—, luego el nombre y «n de N». Sin
   respuestas en el período: «—» y «Nada registrado en el período».
-- **Cadena y atención prioritaria**: la cadena es la de Inicio; los grupos
+- **Cadena y atención prioritaria**: la cadena viviendas → hogares → familias → personas va aquí y ya no en Inicio; los grupos
   prioritarios siguen su gramática (columnas separadas por un pelo, sin
   tarjetas dentro de la tarjeta).
 - Al llegar datos, las cifras cuentan y las barras crecen desde su base (por

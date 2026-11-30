@@ -60,6 +60,7 @@ const ARCHIVOS = [
   '/instalar.html',
   '/manifest.webmanifest',
   '/styles.css',
+  '/impresion.css',
   '/logo-ladera.png',
 
   '/pwa.js',
@@ -93,6 +94,10 @@ const ARCHIVOS = [
   '/tableros.js',
   '/cruce.js',
   '/base_previa.js',
+  '/capita.js',
+  '/campos_ficha.js',
+  '/respuestas_ficha.js',
+  '/imprimir_ficha.js',
 
   '/iconos/apple-touch-icon.png',
   '/iconos/icono-192.png',

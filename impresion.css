@@ -1,0 +1,528 @@
+/* =========================================================================
+   Encuesta_APS — La ficha impresa (RN-232)
+   -------------------------------------------------------------------------
+   Aparte de styles.css porque es otra superficie: papel. Usa las mismas
+   variables de color y letra. Lo que cambia entre la pantalla y el papel va
+   en @media print; el tamaño carta, los márgenes y la numeración los pone
+   imprimir_ficha.js (estiloDePagina) sólo mientras la vista está abierta.
+
+   En el papel no hay superficies llenas: los títulos se sostienen con la
+   placa, el peso y un filete, así que la hoja se lee igual en blanco y negro
+   y con «gráficos de fondo» apagado.
+   ========================================================================= */
+
+/* ---- La vista ---- */
+html.imprimiendo-ficha { overflow: hidden; }
+
+.impresion {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  background: var(--ink-150);
+}
+
+.impresion[hidden] { display: none; }
+
+/* Detrás del velo de bloqueo no queda nada que ver ni que imprimir. */
+html.pantalla-bloqueada .impresion { display: none; }
+
+.impresion__barra {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-6);
+  padding-top: max(var(--s-3), env(safe-area-inset-top));
+  background: #fff;
+  box-shadow: 0 1px 0 var(--ink-200);
+}
+
+.impresion__textos { flex: 1; min-width: 0; }
+
+.impresion__textos h2 {
+  margin: 0;
+  font-size: var(--fs-h3);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-900);
+}
+
+.impresion__ayuda {
+  margin: 1px 0 0;
+  font-size: var(--fs-small);
+  color: var(--ink-500);
+}
+
+.impresion__barra .btn { flex: none; white-space: nowrap; }
+.impresion__barra .btn i { font-size: 17px; }
+
+.impresion__cuerpo {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--s-6) var(--s-4) calc(var(--s-10) + env(safe-area-inset-bottom));
+  outline: none;
+}
+
+.impresion__espera { justify-content: center; padding-top: var(--s-16); }
+
+/* ---- La hoja ---- */
+.imp-hoja {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 8.5in;
+  margin: 0 auto;
+  padding: 0.55in 0.5in;
+  background: #fff;
+  box-shadow: var(--sh-2);
+  color: var(--ink-900);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.imp-hoja p, .imp-hoja dl, .imp-hoja dd, .imp-hoja ul,
+.imp-hoja h1, .imp-hoja h2, .imp-hoja h3, .imp-hoja h4 { margin: 0; }
+.imp-hoja ul { padding: 0; list-style: none; }
+
+/* ---- Encabezado ---- */
+.imp-encabezado__fila {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--brand-600);
+}
+
+.imp-logo { flex: none; height: 54px; width: auto; }
+.imp-encabezado__textos { flex: 1; min-width: 0; }
+
+.imp-encabezado__entidad,
+.imp-encabezado__instrumento { font-size: 11.5px; color: var(--ink-600); }
+
+.imp-encabezado__titulo {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--brand-800);
+}
+
+.imp-encabezado__codigo { flex: none; text-align: right; }
+.imp-encabezado__codigo span { display: block; font-size: 11px; color: var(--ink-500); }
+.imp-encabezado__codigo strong { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+
+.imp-resumen { margin-top: 12px; }
+
+.imp-avisos {
+  margin-top: 10px;
+  padding: 7px 12px 8px;
+  border: 1px solid var(--warn-600);
+  border-radius: 8px;
+  background: var(--warn-50);
+  color: var(--warn-700);
+}
+
+.imp-avisos__titulo { font-weight: 700; }
+.imp-avisos__lista li { position: relative; padding-left: 13px; font-weight: 500; }
+
+.imp-avisos__lista li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.58em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ---- Partes y subsecciones ---- */
+.imp-parte { margin-top: 18px; }
+.imp-parte > .imp-sub:first-child { margin-top: 0; }
+.imp-sub { margin-top: 12px; }
+.imp-cabecera { margin-bottom: 8px; }
+
+.imp-titular {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ink-300);
+}
+
+.imp-placa {
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1.5px solid var(--brand-600);
+  background: var(--brand-600);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 21px;
+  text-align: center;
+}
+
+.imp-titulo {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--ink-900);
+}
+
+.imp-sub__titulo {
+  padding: 5px 8px;
+  border: 1px solid var(--brand-300);
+  background: var(--brand-50);
+  color: var(--brand-800);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* ---- Renglones: la casilla del instrumento, con su número ---- */
+.imp-fila {
+  display: flex;
+  border: 1px solid var(--ink-300);
+  margin-top: -1px !important;
+}
+
+.imp-campo {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 4px 8px 5px;
+  border-left: 1px solid var(--ink-200);
+}
+
+.imp-campo:first-child { border-left: 0; }
+.imp-campo--3 { flex: 3 1 0; }
+.imp-campo--4 { flex: 4 1 0; }
+.imp-campo--5 { flex: 5 1 0; }
+.imp-campo--6 { flex: 6 1 0; }
+.imp-campo--9 { flex: 9 1 0; }
+.imp-campo--12 { flex: 12 1 0; }
+
+.imp-rotulo {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ink-600);
+  text-wrap: pretty;
+}
+
+.imp-item {
+  display: inline-block;
+  margin-right: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--brand-700);
+}
+
+.imp-item::after { content: "."; }
+
+.imp-valor {
+  margin-top: 1px !important;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.imp-campo--falta .imp-valor { color: var(--warn-700); font-style: italic; }
+
+.imp-lista li {
+  position: relative;
+  box-sizing: border-box;
+  padding: 1px 10px 1px 15px;
+  break-inside: avoid;
+}
+
+/* El visto del formulario en papel: la casilla marcada. */
+.imp-lista li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.36em;
+  width: 4px;
+  height: 7px;
+  border: solid var(--ok-700);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(42deg);
+}
+
+.imp-lista--corrida, .imp-lista--2, .imp-lista--3 { display: flex; flex-wrap: wrap; }
+.imp-lista--2 li { width: 50%; }
+.imp-lista--3 li { width: 33.333%; }
+
+.imp-nota {
+  margin-top: 4px !important;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-500);
+  text-wrap: pretty;
+}
+
+.imp-junto .imp-nota:not(.imp-nota--pie) { padding: 6px 8px; border: 1px solid var(--ink-300); margin-top: -1px !important; }
+
+.imp-nota--caja {
+  margin-top: 12px !important;
+  padding: 8px 10px;
+  border: 1px solid var(--warn-600);
+  border-radius: 6px;
+  color: var(--warn-700);
+  font-weight: 600;
+}
+
+/* ---- De quién es cada hoja ---- */
+.imp-cinta {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--brand-600);
+  border-radius: 8px;
+  background: var(--brand-50);
+}
+
+.imp-cinta__titulo {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--brand-800);
+  overflow-wrap: anywhere;
+}
+
+.imp-cinta__datos { margin-top: 2px !important; font-size: 11.5px; color: var(--ink-700); overflow-wrap: anywhere; }
+
+.imp-familia, .imp-persona, .imp-final { margin-top: 26px; }
+
+/* ---- Tablas ---- */
+.imp-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: -1px;
+  font-size: 12px;
+}
+
+.imp-tabla th,
+.imp-tabla td {
+  padding: 4px 8px 5px;
+  border: 1px solid var(--ink-300);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.imp-tabla th {
+  background: var(--ink-50);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink-700);
+  overflow-wrap: normal;
+}
+
+.imp-tabla--personas td:nth-child(3) { font-weight: 600; }
+.imp-tabla--personas th:nth-child(1) { width: 8%; }
+.imp-tabla--personas th:nth-child(2) { width: 9.5%; }
+.imp-tabla--personas th:nth-child(4) { width: 17%; }
+.imp-tabla--personas th:nth-child(5) { width: 10%; }
+.imp-tabla--personas th:nth-child(6) { width: 9.5%; }
+.imp-tabla--personas th:nth-child(7) { width: 21%; }
+.imp-tabla--personas td:nth-child(4), .imp-tabla--personas td:nth-child(5) { white-space: nowrap; }
+.imp-tabla--personas td:nth-child(6) { overflow-wrap: normal; }
+.imp-tabla--alertas th:nth-child(1) { width: 12%; }
+.imp-tabla--alertas th:nth-child(2) { width: 42%; }
+.imp-tabla--alertas th:nth-child(3) { width: 22%; }
+.imp-tabla--acciones th:nth-child(1) { width: 18%; }
+.imp-tabla--acciones th:nth-child(3) { width: 24%; }
+.imp-tabla--seguimientos th:nth-child(1) { width: 16%; }
+.imp-tabla--seguimientos th:nth-child(3), .imp-tabla--seguimientos th:nth-child(4) { width: 24%; }
+
+.imp-celda__fuerte { font-weight: 600; }
+.imp-celda__apoyo { font-size: 11px; color: var(--ink-600); }
+
+.imp-codigo {
+  margin-right: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Un estado se dice con palabras y con contorno, no sólo con color. */
+.imp-marca {
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid var(--ink-400);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--ink-700);
+}
+
+.imp-marca--inmediata, .imp-marca--no { border-color: var(--alert-700); color: var(--alert-700); }
+.imp-marca--prioritaria { border-color: var(--warn-600); color: var(--warn-700); }
+.imp-marca--si { border-color: var(--ok-700); color: var(--ok-700); }
+
+/* ---- Plan ---- */
+.imp-plan + .imp-plan { margin-top: 12px; }
+
+.imp-plan__titulo {
+  padding: 5px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+
+.imp-plan .imp-tabla + .imp-tabla { margin-top: 6px; }
+
+.imp-pie {
+  margin-top: 20px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ink-300);
+  font-size: 11px;
+  color: var(--ink-600);
+}
+
+/* ---- El botón en la cabecera del detalle ---- */
+.modal__acciones { display: flex; align-items: center; gap: var(--s-3); }
+.modal__acciones .btn i { font-size: 16px; }
+
+/* =========================================================================
+   PANTALLA ANGOSTA: la misma ficha, a una columna y sin zoom
+   ========================================================================= */
+@media screen and (max-width: 720px) {
+  .impresion__barra { flex-wrap: wrap; gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); padding-top: max(var(--s-3), env(safe-area-inset-top)); }
+  .impresion__textos { order: 3; flex-basis: 100%; }
+  .impresion__textos h2 { display: none; }
+  .impresion__barra #lanzarImpresion { margin-left: auto; }
+  .impresion__cuerpo { padding: 0 0 calc(var(--s-8) + env(safe-area-inset-bottom)); }
+
+  .imp-hoja { padding: var(--s-4); font-size: 14px; box-shadow: none; }
+  .imp-encabezado__fila { flex-wrap: wrap; }
+  .imp-encabezado__codigo { text-align: left; flex-basis: 100%; }
+  .imp-encabezado__codigo strong { font-size: 13px; overflow-wrap: anywhere; }
+
+  .imp-fila { flex-wrap: wrap; }
+  .imp-campo { flex: 1 1 100% !important; border-left: 0; padding: 6px 10px 7px; }
+  .imp-campo + .imp-campo { border-top: 1px solid var(--ink-200); }
+  .imp-rotulo, .imp-nota, .imp-celda__apoyo { font-size: 12.5px; }
+  .imp-item { font-size: 12px; }
+  .imp-sub__titulo { font-size: 13.5px; }
+  .imp-lista--2 li, .imp-lista--3 li { width: 100%; }
+
+  /* Las tablas, en tarjetas con el rótulo de cada columna. */
+  .imp-tabla, .imp-tabla tbody, .imp-tabla tr, .imp-tabla td { display: block; width: auto; }
+  .imp-tabla thead { display: none; }
+  .imp-tabla tr { border: 1px solid var(--ink-300); margin-top: -1px; padding: 6px 10px; }
+  .imp-tabla tr + tr { margin-top: 8px; }
+  .imp-tabla td { border: 0; padding: 3px 0; font-size: 14px; }
+  .imp-tabla td::before {
+    content: attr(data-rotulo);
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-600);
+  }
+
+  /* Personas: el nombre y, debajo, lo demás en un renglón. */
+  .imp-tabla--personas tr { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .imp-tabla--personas td { font-size: 13px; padding: 1px 0; }
+  .imp-tabla--personas td::before { display: none; }
+  .imp-tabla--personas td:nth-child(1)::before,
+  .imp-tabla--personas td:nth-child(2)::before,
+  .imp-tabla--personas td:nth-child(8)::before { content: attr(data-rotulo) " "; display: inline; font-size: 13px; }
+  .imp-tabla--personas td:nth-child(3) { order: -1; flex-basis: 100%; font-size: 14.5px; }
+
+  /* Alertas: prioridad y conducta arriba; después, qué es y de quién. */
+  .imp-tabla--alertas tr { display: flex; flex-wrap: wrap; gap: 0 8px; }
+  .imp-tabla--alertas td { flex-basis: 100%; }
+  .imp-tabla--alertas td:nth-child(1), .imp-tabla--alertas td:nth-child(5) { flex-basis: auto; order: -1; }
+  .imp-tabla--alertas td:nth-child(1)::before, .imp-tabla--alertas td:nth-child(2)::before,
+  .imp-tabla--alertas td:nth-child(5)::before { display: none; }
+}
+
+/* =========================================================================
+   PAPEL
+   ========================================================================= */
+@media print {
+  /* Sólo con la vista abierta: imprimir otra pantalla sigue como siempre. */
+  html.imprimiendo-ficha,
+  html.imprimiendo-ficha body {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  html.imprimiendo-ficha body > *:not(.impresion) { display: none !important; }
+  html.imprimiendo-ficha .impresion__barra { display: none; }
+
+  .impresion {
+    position: static;
+    display: block;
+    background: #fff;
+  }
+
+  .impresion__cuerpo { display: block; overflow: visible; padding: 0; }
+
+  .imp-hoja {
+    max-width: none;
+    padding: 0;
+    box-shadow: none;
+    font-size: 9pt;
+    line-height: 1.32;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .imp-logo { height: 46px; }
+  .imp-encabezado__titulo { font-size: 15pt; }
+  .imp-encabezado__entidad, .imp-encabezado__instrumento { font-size: 8.5pt; }
+  .imp-encabezado__codigo span { font-size: 8pt; }
+  .imp-encabezado__codigo strong { font-size: 9pt; }
+  .imp-titulo { font-size: 11.5pt; }
+  .imp-sub__titulo { font-size: 9pt; padding: 3px 7px; }
+  .imp-rotulo, .imp-nota, .imp-celda__apoyo { font-size: 7.8pt; }
+  .imp-item { font-size: 7.4pt; }
+  .imp-campo { padding: 2px 7px 3px; }
+  .imp-sub { margin-top: 9px; }
+  .imp-parte { margin-top: 14px; }
+  .imp-cinta { margin-bottom: 8px; padding: 6px 12px; }
+  .imp-cabecera { margin-bottom: 6px; }
+  .imp-tabla { font-size: 8.6pt; }
+  .imp-tabla th { font-size: 7.8pt; }
+  .imp-tabla th, .imp-tabla td { padding: 2.5px 7px 3.5px; }
+  .imp-codigo, .imp-marca { font-size: 7.8pt; }
+  .imp-cinta__titulo { font-size: 12pt; }
+  .imp-cinta__datos { font-size: 8.6pt; }
+  .imp-pie { font-size: 7.8pt; }
+  .imp-plan__titulo { font-size: 9.2pt; }
+
+  /* ---- Cortes: nada se parte a la mitad ---- */
+  .imp-encabezado, .imp-avisos, .imp-junto, .imp-fila, .imp-cinta, .imp-sub--corta, .imp-plan--corto, .imp-nota, .imp-tabla tr, .imp-pie {
+    break-inside: avoid;
+  }
+
+  .imp-titular, .imp-sub__titulo, .imp-cinta, .imp-plan__titulo { break-after: avoid; }
+  .imp-nota { break-before: avoid; }
+  .imp-tabla thead { display: table-header-group; }
+  .imp-hoja p, .imp-hoja li { orphans: 2; widows: 2; }
+
+  /* Cada familia, cada persona y el plan empiezan en hoja nueva: los datos de
+     una persona quedan en sus hojas y en ninguna otra. */
+  .imp-familia, .imp-persona, .imp-final { break-before: page; margin-top: 0; }
+  .imp-familia > .imp-parte, .imp-persona > .imp-parte, .imp-final > .imp-parte:first-child { margin-top: 0; }
+}

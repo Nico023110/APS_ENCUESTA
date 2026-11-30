@@ -1959,34 +1959,12 @@ function claveDeVivienda(encuesta) {
   return 'ficha:' + (encuesta.codigoFicha || encuesta.id);
 }
 
-/* Hogares, familias y personas de la vivienda según una ficha. La fila que
-   viene de la base trae las cuentas hechas (listar_fichas.js); la ficha del
-   dispositivo trae sus familias completas y se cuentan aquí con el mismo
-   criterio de RN-028: una familia sin hogar (fichas anteriores al ítem) es un
-   hogar propio. */
-function composicionDeFicha(encuesta) {
-  const resumen = encuesta.composicion;
-  if (resumen) {
-    return {
-      declarados: Number(resumen.hogaresDeclarados) || 0,
-      hogares: Number(resumen.hogares) || 0,
-      familias: Number(resumen.familias) || 0,
-      personas: Number(resumen.personas) || 0
-    };
-  }
-
-  const familias = Array.isArray(encuesta.familias) ? encuesta.familias : [];
-  const hogares = new Set(familias.map(function (familia, i) {
-    return Number(familia.hogarNumero) >= 1 ? Number(familia.hogarNumero) : 'familia' + i;
-  }));
-  return {
-    declarados: Number(encuesta.hogaresEnVivienda) || 0,
-    hogares: hogares.size,
-    familias: familias.length,
-    personas: familias.reduce(function (total, familia) {
-      return total + (Array.isArray(familia.integrantes) ? familia.integrantes.length : 0);
-    }, 0)
-  };
+/* Las familias de la vivienda según una ficha. La fila que viene de la base
+   trae la cuenta hecha (listar_fichas.js); la ficha del dispositivo trae sus
+   familias completas. */
+function familiasDeFicha(encuesta) {
+  if (encuesta.composicion) return Number(encuesta.composicion.familias) || 0;
+  return Array.isArray(encuesta.familias) ? encuesta.familias.length : 0;
 }
 
 function calcularIndicadores(encuestas) {
@@ -2001,25 +1979,14 @@ function calcularIndicadores(encuestas) {
     }
   });
 
-  let hogares = 0;
-  let hogaresSinCaracterizar = 0;
-  let familias = 0;
-  let personas = 0;
   const porTerritorio = new Map();
 
   ultimaVisita.forEach(function (encuesta) {
-    const c = composicionDeFicha(encuesta);
-    hogares += c.hogares;
-    /* RN-028: un hogar declarado en el ítem 28 que no estaba en la visita. */
-    hogaresSinCaracterizar += Math.max(0, c.declarados - c.hogares);
-    familias += c.familias;
-    personas += c.personas;
-
     if (!encuesta.territorio) return;
     const territorio = porTerritorio.get(encuesta.territorio) ||
       { codigo: encuesta.territorio, viviendas: 0, familias: 0 };
     territorio.viviendas += 1;
-    territorio.familias += c.familias;
+    territorio.familias += familiasDeFicha(encuesta);
     porTerritorio.set(encuesta.territorio, territorio);
   });
 
@@ -2032,10 +1999,6 @@ function calcularIndicadores(encuestas) {
   return {
     totalEncuestas: encuestas.length,
     viviendas: ultimaVisita.size,
-    hogares: hogares,
-    hogaresSinCaracterizar: hogaresSinCaracterizar,
-    familias: familias,
-    personas: personas,
     territorios: territorios,
     conHacinamiento: encuestas.filter(function (e) { return e.hacinamiento === 'si'; }).length,
     situacionesInminentes: encuestas.filter(function (e) {
@@ -2047,15 +2010,9 @@ function calcularIndicadores(encuestas) {
   };
 }
 
-/* Cifras con el separador de miles de Colombia (1.284) y razones con un
-   decimal y coma (1,2). */
+/* Cifras con el separador de miles de Colombia (1.284). */
 function formatearCantidad(n) {
   return Number(n).toLocaleString('es-CO');
-}
-
-function formatearRazon(parte, todo) {
-  if (!todo) return null;
-  return (parte / todo).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
 /* Dice si el equipo pidió menos movimiento. Se consulta en cada uso y no se
@@ -2108,56 +2065,6 @@ function animarCifra(elemento, destino, retardo) {
 
   elemento.textContent = formatearCantidad(actual);
   elemento.rafCifra = requestAnimationFrame(paso);
-}
-
-function textoRazon(parte, todo, unidad) {
-  const razon = formatearRazon(parte, todo);
-  return razon === null ? '' : razon + ' ' + unidad;
-}
-
-/* La cadena de Inicio: vivienda → hogar → familia → persona, el mismo
-   anidamiento del instrumento. Cada nivel dice cuántos le caben del anterior
-   («1,2 por vivienda»): es lo que hace que cuatro cifras sueltas se lean
-   como una sola población.
-
-   El marcado es fijo (index.html) y aquí sólo se parchean cifras y textos:
-   reescribirlo en cada repintado volvería a disparar la entrada cada vez que
-   contesta la base, y la pantalla parecería recargarse sola. */
-function renderizarComposicion(indicadores) {
-  const territorios = indicadores.territorios.length;
-  const niveles = [
-    {
-      nivel: 'viviendas',
-      valor: indicadores.viviendas,
-      detalle: indicadores.viviendas === 0 ? 'Aún sin visitas'
-        : (territorios > 0 ? 'en ' + textoCantidad(territorios, 'territorio', 'territorios') : '')
-    },
-    { nivel: 'hogares', valor: indicadores.hogares, detalle: textoRazon(indicadores.hogares, indicadores.viviendas, 'por vivienda') },
-    { nivel: 'familias', valor: indicadores.familias, detalle: textoRazon(indicadores.familias, indicadores.hogares, 'por hogar') },
-    { nivel: 'personas', valor: indicadores.personas, detalle: textoRazon(indicadores.personas, indicadores.familias, 'por familia') }
-  ];
-
-  niveles.forEach(function (nivel, i) {
-    const caja = document.querySelector('.cadena__nivel[data-nivel="' + nivel.nivel + '"]');
-    if (!caja) return;
-    caja.classList.toggle('cadena__nivel--cero', nivel.valor === 0);
-    const cifra = caja.querySelector('.cadena__valor');
-    /* El conteo arranca cuando la cadena termina de entrar (--orden 2 por
-       el --stagger de 55 ms) y avanza un nivel cada 55 ms más. */
-    if (cifra) animarCifra(cifra, nivel.valor, 110 + i * 55);
-    const detalle = caja.querySelector('.cadena__detalle');
-    if (detalle) detalle.textContent = nivel.detalle;
-  });
-
-  /* RN-028: los hogares declarados que no estaban en la visita. Ámbar con
-     punto, como todo lo pendiente; no se muestra cuando no hay ninguno. */
-  const aviso = document.getElementById('hogaresSinCaracterizar');
-  if (aviso) {
-    const pendientes = indicadores.hogaresSinCaracterizar;
-    aviso.hidden = pendientes === 0;
-    aviso.querySelector('.cadena__aviso-texto').textContent =
-      textoCantidad(pendientes, 'declarado sin caracterizar', 'declarados sin caracterizar');
-  }
 }
 
 const TERRITORIOS_VISIBLES = 6;
@@ -2235,7 +2142,6 @@ function renderizarIndicadores(encuestas) {
   const marcador = document.getElementById('totalFichas');
   if (marcador) animarCifra(marcador, indicadores.totalEncuestas, 0);
 
-  renderizarComposicion(indicadores);
   renderizarTerritorios(indicadores.territorios);
   renderizarAtencion(indicadores);
 }
@@ -2809,6 +2715,13 @@ function renderizarHistorial() {
         ' title="Autorizar a una persona a corregir esta ficha">' +
         '<i class="ph ph-shield-check" aria-hidden="true"></i>Autorizar</button>'
       : '';
+    /* RN-232: la ficha completa, para imprimirla o guardarla en PDF. */
+    const imprimible = typeof puedeImprimirFicha === 'function';
+    const botonImprimir = imprimible
+      ? '<button type="button" class="btn acciones-ficha__boton" data-imprimir="' + id + '"' +
+        (puedeImprimirFicha(encuesta) ? '' : ' disabled title="' + escaparHtml(MOTIVO_SIN_IMPRIMIR) + '"') + '>' +
+        '<i class="ph ph-printer" aria-hidden="true"></i>Imprimir</button>'
+      : '';
     /* Eliminar es sólo del maestro: de la base, con motivo, si ya subió. */
     const botonEliminar = puedeEliminarFichas()
       ? '<button type="button" class="btn acciones-ficha__eliminar" data-eliminar="' + id + '" aria-label="Eliminar"' +
@@ -2845,6 +2758,7 @@ function renderizarHistorial() {
             '<div class="acciones-ficha__fila">' +
               '<button type="button" class="btn acciones-ficha__boton" data-ver="' + id + '">' +
                 '<i class="ph ph-eye" aria-hidden="true"></i>Ver</button>' +
+              botonImprimir +
               '<button type="button" class="btn acciones-ficha__boton" data-corregir="' + id + '"' + sinCorregir + '>' +
                 '<i class="ph ph-pencil-simple" aria-hidden="true"></i>Corregir</button>' +
               botonAutorizar +
@@ -2859,6 +2773,11 @@ function renderizarHistorial() {
   cuerpoTabla.querySelectorAll('[data-ver]').forEach(function (boton) {
     boton.addEventListener('click', function () {
       conBotonOcupado(boton, function () { return abrirModalDetalle(boton.dataset.ver); });
+    });
+  });
+  cuerpoTabla.querySelectorAll('[data-imprimir]').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+      conBotonOcupado(boton, function () { return imprimirFicha(boton.dataset.imprimir, boton); });
     });
   });
   cuerpoTabla.querySelectorAll('[data-corregir]').forEach(function (boton) {
@@ -3522,6 +3441,7 @@ async function abrirModalDetalle(id) {
   /* Una respuesta que llega después de cerrar el modal, o de abrir otra
      ficha, ya no le corresponde: no lo pinta ni lo vuelve a abrir. */
   const sigueAbierto = function () { return turno === turnoDelDetalle && !modal.hidden; };
+  if (typeof actualizarImprimirDelDetalle === 'function') actualizarImprimirDelDetalle(encuesta);
 
   if (!encuesta.soloEnServidor) {
     cuerpo.innerHTML = htmlSeccionesDelDetalle(encuesta) +

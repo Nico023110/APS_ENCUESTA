@@ -23,6 +23,7 @@
 const vm = require('vm');
 const { crearLibro, ESTILO } = require('./_xlsx');
 const { CAMPOS_FICHA } = require('./_campos_ficha');
+const { crearTraductorDeRespuestas, respuestaVacia: vacio } = require('../respuestas_ficha.js');
 
 const PRIORIDADES = { inmediata: 'Inmediata', prioritaria: 'Prioritaria', regular: 'Regular' };
 const PLANES = { vivienda: 'Vivienda', familia: 'Familia', persona: 'Persona' };
@@ -40,8 +41,6 @@ function sinCodigoDeRegla(texto) {
   return limpio.charAt(0).toUpperCase() + limpio.slice(1);
 }
 
-function vacio(v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0); }
-
 /* «2026-10-28 09:41» en la hora de Colombia. */
 function fechaHora(valor) {
   if (!valor) return null;
@@ -53,35 +52,16 @@ function fechaHora(valor) {
   return partes.year + '-' + partes.month + '-' + partes.day + ' ' + partes.hour + ':' + partes.minute;
 }
 
+/* Las respuestas en palabras las escribe respuestas_ficha.js, la misma
+   traducción de la ficha impresa. Los catálogos del motor son `const` de su
+   contexto: se piden por nombre. */
 function crearFormateador(motor) {
-  const cache = {};
-  function catalogo(nombre) {
-    if (!nombre) return null;
-    if (cache[nombre] !== undefined) return cache[nombre];
+  return crearTraductorDeRespuestas(motor, function (nombre) {
     let lista = null;
     try { lista = vm.runInContext(nombre, motor); } catch (e) { lista = null; }
     if (!Array.isArray(lista) && motor.CATALOGOS_ANEXO) lista = motor.CATALOGOS_ANEXO[nombre] || null;
-    cache[nombre] = Array.isArray(lista) ? lista : null;
-    return cache[nombre];
-  }
-  function etiqueta(nombreCatalogo, valor) {
-    const lista = catalogo(nombreCatalogo);
-    if (!lista) return valor;
-    const opcion = lista.find(function (o) { return o.valor === valor; });
-    return opcion ? opcion.etiqueta : valor;
-  }
-  /* Valor de una pregunta: texto de la opción, lista con «; », Sí/No,
-     número tal cual. Los números de documento y teléfono vienen como texto
-     y así se quedan (Excel no les quita ceros ni los vuelve notación). */
-  function valor(nombreCatalogo, crudo) {
-    if (vacio(crudo)) return null;
-    if (Array.isArray(crudo)) return crudo.map(function (v) { return etiqueta(nombreCatalogo, v); }).join('; ');
-    if (typeof crudo === 'boolean') return crudo ? 'Sí' : 'No';
-    if (nombreCatalogo) return etiqueta(nombreCatalogo, crudo);
-    if (typeof crudo === 'number') return crudo;
-    return String(crudo);
-  }
-  return { catalogo: catalogo, etiqueta: etiqueta, valor: valor };
+    return Array.isArray(lista) ? lista : null;
+  });
 }
 
 /* Ancho de columna según lo que suele contener. */
@@ -112,42 +92,9 @@ function construirExcel(opciones) {
   const ahora = opciones.ahora || new Date();
   const fichas = opciones.fichas || [];
 
-  /* Preguntas que la ficha no guarda tal cual y se calculan o se toman de
-     otro lado; el resto sale de su clave con su catálogo. */
-  const especiales = {
-    ficha: {
-      departamento: function (e) { return e.departamentoCodigo ? e.departamentoCodigo + ' — ' + (m.CAT_DEPARTAMENTO && m.CAT_DEPARTAMENTO.codigo === e.departamentoCodigo ? m.CAT_DEPARTAMENTO.nombre : '') : null; },
-      municipio: function (e) { return e.municipioCodigo ? e.municipioCodigo + ' — ' + (m.CAT_MUNICIPIO && m.CAT_MUNICIPIO.codigo === e.municipioCodigo ? m.CAT_MUNICIPIO.nombre : '') : null; },
-      territorio: function (e) { return e.territorio ? m.etiquetaTerritorio(e.territorio) : null; },
-      microterritorio: function (e) {
-        const mt = e.territorio && e.microterritorio ? m.buscarMicroterritorio(e.territorio, e.microterritorio) : null;
-        return mt ? m.etiquetaMicroterritorio(mt) : e.microterritorio || null;
-      },
-      comuna: function (e) {
-        const comuna = e.territorio ? m.comunaDeTerritorio(e.territorio) : null;
-        return !comuna ? null : comuna === 'Rural' ? 'Zona rural' : 'Comuna ' + comuna;
-      },
-      prestadorPrimario: function (e) { return f.valor('CAT_PRESTADOR', e.prestadorPrimario); },
-      personasPorHabitacion: function (e, ctx) { return vacio(ctx.meta.personasPorHabitacion) ? null : Number(ctx.meta.personasPorHabitacion); }
-    },
-    familia: {
-      idFamiliaBloque: function (fam) { return fam.idFamilia || null; }
-    },
-    integrante: {
-      edadCalculada: function (i, ctx) { return ctx.contexto.edadMeses === null ? null : m.describirEdad(m.calcularEdad(i.fechaNacimiento, ctx.encuesta.fechaDiligenciamiento)); },
-      ocupacion: function (i) {
-        if (vacio(i.ocupacion)) return null;
-        const o = (m.CAT_OCUPACION_CIUO || []).find(function (x) { return x.valor === String(i.ocupacion); });
-        return o ? o.valor + ' — ' + o.etiqueta : String(i.ocupacion);
-      }
-    }
-  };
-  /* Columnas que se agregan detrás de una pregunta. */
-  const despues = {
-    ficha: { personasPorHabitacion: [{ titulo: '33. Hacinamiento', valor: function (e, ctx) { return vacio(ctx.meta.hacinamiento) ? null : ctx.meta.hacinamiento ? 'Sí' : 'No'; } }] },
-    familia: { zaritPuntaje: [{ titulo: '53. Clasificación ZARIT', valor: function (fam) { return f.valor('CAT_ZARIT', fam.zarit); } }] },
-    integrante: {}
-  };
+  /* Preguntas calculadas y columnas que se agregan detrás de una pregunta. */
+  const especiales = f.especiales;
+  const despues = f.despues;
 
   function columnasDe(nivel, fijas, omitir) {
     const columnas = fijas.slice();
@@ -159,7 +106,7 @@ function construirExcel(opciones) {
         valor: especial || function (objeto) { return f.valor(campo.catalogo, objeto[campo.campo]); }
       });
       (despues[nivel][campo.campo] || []).forEach(function (extra) {
-        columnas.push({ titulo: extra.titulo, grupo: campo.seccion, ancho: 16, valor: extra.valor });
+        columnas.push({ titulo: tituloDe(extra), grupo: campo.seccion, ancho: 16, valor: extra.valor });
       });
     });
     return columnas;

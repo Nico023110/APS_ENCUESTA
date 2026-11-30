@@ -1,7 +1,8 @@
-/* Genera api/_campos_ficha.js: las preguntas de la ficha en el orden del
+/* Genera campos_ficha.js: las preguntas de la ficha en el orden del
    formulario, con su número de ítem, su etiqueta, su sección y el catálogo de
-   sus respuestas. Lo usa la exportación a Excel (api/_excel_fichas.js) para
-   que las columnas digan lo mismo que el instrumento.
+   sus respuestas. Lo usan la exportación a Excel (api/_excel_fichas.js, que lo
+   toma de api/_campos_ficha.js) y la ficha impresa (imprimir_ficha.js), para
+   que las dos digan lo mismo que el instrumento.
 
    Fuente: index.html (bloques data-campo y grupos data-anexo-grupo), las
    llamadas llenarSelect/llenarGrupo* de app.js (catálogos que el HTML no
@@ -18,7 +19,7 @@ const path = require('path');
 const vm = require('vm');
 
 const RAIZ = path.join(__dirname, '..');
-const DESTINO = path.join(RAIZ, 'api', '_campos_ficha.js');
+const DESTINO = path.join(RAIZ, 'campos_ficha.js');
 
 const html = fs.readFileSync(path.join(RAIZ, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(RAIZ, 'app.js'), 'utf8');
@@ -138,8 +139,12 @@ Object.keys(porGrupo).forEach((grupo) => porGrupo[grupo].forEach((p) => {
     seccion: 'Anexo SI-APS', catalogo: p.catalogo || null, multiple: p.tipo === 'multiple', anexo: true });
 }));
 
+/* Una pregunta por línea: el archivo también lo baja el navegador. */
+const enUnaLinea = (c) => '    { ' + Object.keys(c).map((k) => k + ': ' + JSON.stringify(c[k])).join(', ') + ' }';
+const nivelEnTexto = (nivel) => '  ' + nivel + ': [\n' + campos[nivel].map(enUnaLinea).join(',\n') + '\n  ]';
+
 const salida = `/* =========================================================================
-   Preguntas de la ficha en el orden del formulario (exportación a Excel)
+   Preguntas de la ficha en el orden del formulario (Excel y ficha impresa)
    -------------------------------------------------------------------------
    GENERADO por bd/gen_campos_ficha.js desde index.html, app.js y anexo.js.
    No se edita a mano: se corrige el formulario y se regenera.
@@ -147,17 +152,19 @@ const salida = `/* =============================================================
 
 'use strict';
 
-const CAMPOS_FICHA = ${JSON.stringify(campos, null, 2).replace(/"([a-zA-Z]+)":/g, '$1:')};
+const CAMPOS_FICHA = {
+${['ficha', 'familia', 'integrante'].map(nivelEnTexto).join(',\n')}
+};
 
-module.exports = { CAMPOS_FICHA };
+if (typeof module !== 'undefined' && module.exports) module.exports = { CAMPOS_FICHA };
 `;
 if (process.argv.includes('--comprobar')) {
   const actual = fs.existsSync(DESTINO) ? fs.readFileSync(DESTINO, 'utf8').replace(/\r\n/g, '\n') : '';
   if (actual !== salida) {
-    console.error('api/_campos_ficha.js no está al día con el formulario: ejecute node bd/gen_campos_ficha.js');
+    console.error('campos_ficha.js no está al día con el formulario: ejecute node bd/gen_campos_ficha.js');
     process.exit(1);
   }
-  console.log('api/_campos_ficha.js al día con el formulario');
+  console.log('campos_ficha.js al día con el formulario');
   process.exit(0);
 }
 fs.writeFileSync(DESTINO, salida);

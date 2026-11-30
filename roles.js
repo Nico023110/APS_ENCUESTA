@@ -82,6 +82,8 @@ const PERMISOS_POR_NIVEL = {
     'catalogos.consultar',
     /* ¿Ya fue caracterizada? (api/base_previa.js): avisa, no muestra la ficha. */
     'base_previa.consultar',
+    /* ¿Capita con la Red Ladera? (api/poblacion_capitada.js): sí o no, sin nombres. */
+    'capita.consultar',
     'productividad.ver.propia'
   ],
   profesional: [
@@ -90,6 +92,7 @@ const PERMISOS_POR_NIVEL = {
     'ficha.evolucionar.equipo',
     'catalogos.consultar',
     'base_previa.consultar',
+    'capita.consultar',
     'productividad.ver.propia'
   ],
   coordinacion: [
@@ -101,6 +104,7 @@ const PERMISOS_POR_NIVEL = {
     'plan.modificar_registrado',
     'catalogos.consultar',
     'base_previa.consultar',
+    'capita.consultar',
     'usuarios.ver',
     'usuarios.crear',
     'auditoria.ver',
@@ -112,6 +116,7 @@ const PERMISOS_POR_NIVEL = {
     'ficha.corregir.todas',
     'catalogos.consultar',
     'base_previa.consultar',
+    'capita.consultar',
     'usuarios.ver',
     'usuarios.crear',
     'usuarios.modificar',
@@ -136,6 +141,7 @@ const PERMISOS_POR_NIVEL = {
     'ficha.eliminar',
     'catalogos.consultar',
     'base_previa.consultar',
+    'capita.consultar',
     'usuarios.ver',
     'usuarios.crear',
     'usuarios.modificar',

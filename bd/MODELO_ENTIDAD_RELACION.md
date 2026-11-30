@@ -448,6 +448,30 @@ erDiagram
 
 No se relaciona con `aps.*` por llaves: es otra herramienta y otro instrumento. El cruce con las viviendas de la app se hace al buscar (`api/_base_previa.js`), por el número de documento, por la clave de dirección (la de la app es el comienzo de `aps.hogar.direccion_normalizada`) o por cercanía. No guarda nombres, nacimientos ni datos de salud.
 
+### 5.3 Población capitada (esquema `cap`, RN-231)
+
+```mermaid
+erDiagram
+    CAP_BASE ||--o{ CAP_AFILIADO : "quién está"
+
+    CAP_BASE {
+        serial id PK
+        text eapb "EMSSANAR, SOS..."
+        char regimen "S, C o N (no lo dice)"
+        date mes "primer dia del mes"
+        text huella "SHA-256 del archivo"
+        int personas
+    }
+    CAP_AFILIADO {
+        text numero_id PK "cruce.js"
+        int base_id PK, FK
+        text tipo_id PK
+        text novedad "lo que anota la EAPB"
+    }
+```
+
+Una base por EAPB y régimen (`UNIQUE`): la del mes siguiente la reemplaza. No se relaciona con `aps.*`. La consulta es por `numero_id` (`api/_poblacion_capitada.js`) y la carga, `bd/cargar_poblacion_capitada.js`. No guarda nombres, nacimientos, contacto ni grupo poblacional.
+
 `aud.evento` y `aud.acceso_sensible` rechazan `UPDATE` y `DELETE` por trigger. `aps.ficha` rechaza el borrado y la modificación de sus campos estructurales una vez sincronizada: las correcciones se hacen creando una versión nueva que apunta a la anterior mediante `ficha_reemplazada_id`.
 
 ---

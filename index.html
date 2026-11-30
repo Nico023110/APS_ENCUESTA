@@ -23,6 +23,7 @@
      (y con respaldo si no cargó), y defer corre antes de DOMContentLoaded. -->
 <script defer src="vendor/sweetalert2/sweetalert2.all.min.js"></script>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="impresion.css">
 <!-- La sesión va antes del cuerpo: sin perfil en caché redirige a /login
      antes de pintar nada, y envuelve fetch para todo lo que sigue. -->
 <script src="pwa.js"></script>
@@ -161,47 +162,34 @@
         </p>
       </section>
 
-      <!-- Población caracterizada: la vivienda alberga hogares, el hogar
-           familias y la familia personas, y la cadena se lee en ese orden.
-           Las cifras y los detalles los pinta renderizarComposicion(). -->
-      <section class="panel-inicio composicion entra" style="--orden: 3" aria-labelledby="composicionTitulo">
+      <!-- ¿Capita con la Red Ladera? Con el documento, si la persona está en
+           la población capitada que envían las EAPB (RN-231). Consulta directo
+           en la base: necesita internet. Lo maneja capita.js; se muestra a
+           quien tiene el permiso. -->
+      <section class="panel-inicio ya-caracterizada capita entra" style="--orden: 3" id="panelCapita"
+               aria-labelledby="capitaTitulo" hidden>
         <header class="panel-inicio__cabecera">
-          <h3 class="panel-inicio__titulo" id="composicionTitulo">Población caracterizada</h3>
-          <p class="panel-inicio__nota">Según la última visita a cada vivienda</p>
+          <h3 class="panel-inicio__titulo" id="capitaTitulo">¿Capita con la Red Ladera?</h3>
+          <p class="panel-inicio__nota">Según la población capitada que envía cada EAPB</p>
         </header>
-        <ol class="cadena">
-          <li class="cadena__nivel" data-nivel="viviendas">
-            <span class="cadena__icono" aria-hidden="true"><i class="ph ph-house-line"></i></span>
-            <span class="cadena__valor">0</span>
-            <span class="cadena__etiqueta">Viviendas</span>
-            <span class="cadena__detalle"></span>
-          </li>
-          <li class="cadena__nivel" data-nivel="hogares">
-            <span class="cadena__conector" aria-hidden="true"><i class="ph ph-caret-right"></i></span>
-            <span class="cadena__icono" aria-hidden="true"><i class="ph ph-door-open"></i></span>
-            <span class="cadena__valor">0</span>
-            <span class="cadena__etiqueta">Hogares</span>
-            <span class="cadena__detalle"></span>
-            <span class="cadena__aviso" id="hogaresSinCaracterizar" hidden>
-              <span class="cadena__aviso-punto" aria-hidden="true"></span>
-              <span class="cadena__aviso-texto"></span>
-            </span>
-          </li>
-          <li class="cadena__nivel" data-nivel="familias">
-            <span class="cadena__conector" aria-hidden="true"><i class="ph ph-caret-right"></i></span>
-            <span class="cadena__icono" aria-hidden="true"><i class="ph ph-users-three"></i></span>
-            <span class="cadena__valor">0</span>
-            <span class="cadena__etiqueta">Familias</span>
-            <span class="cadena__detalle"></span>
-          </li>
-          <li class="cadena__nivel" data-nivel="personas">
-            <span class="cadena__conector" aria-hidden="true"><i class="ph ph-caret-right"></i></span>
-            <span class="cadena__icono" aria-hidden="true"><i class="ph ph-user"></i></span>
-            <span class="cadena__valor">0</span>
-            <span class="cadena__etiqueta">Personas</span>
-            <span class="cadena__detalle"></span>
-          </li>
-        </ol>
+        <form class="ya-caracterizada__form" id="formCapita" novalidate>
+          <div class="ya-caracterizada__fila">
+            <div class="ya-caracterizada__campo">
+              <input type="text" id="documentoCapita" inputmode="numeric" autocomplete="off" autocapitalize="characters"
+                     spellcheck="false" enterkeyhint="search" maxlength="20" placeholder="1143…"
+                     aria-label="Número de documento de la persona" aria-describedby="ayudaCapita">
+            </div>
+            <button type="submit" class="btn btn--primary ya-caracterizada__buscar" id="btnConsultarCapita">
+              <i class="ph ph-identification-card" aria-hidden="true"></i><span>Consultar</span>
+            </button>
+          </div>
+          <p class="ya-caracterizada__ayuda" id="ayudaCapita">Número de documento de la persona, sin puntos.</p>
+        </form>
+        <div class="ya-caracterizada__resultado" id="resultadoCapita" aria-live="polite"></div>
+        <div class="capita-bases" id="basesCapita" hidden>
+          <span class="capita-bases__titulo" id="basesCapitaTitulo">Bases por EAPB</span>
+          <ul class="capita-bases__lista" aria-labelledby="basesCapitaTitulo"></ul>
+        </div>
       </section>
 
       <!-- Viviendas por territorio: barras pintadas por renderizarTerritorios(). -->
@@ -2417,7 +2405,10 @@
   <div class="modal">
     <div class="modal__header">
       <h2>Detalle de la encuesta</h2>
-      <button class="modal__close" id="cerrarModalDetalle" aria-label="Cerrar">&times;</button>
+      <div class="modal__acciones">
+        <button type="button" class="btn btn--ghost btn--icon" id="imprimirDetalle"><i class="ph ph-printer" aria-hidden="true"></i>Imprimir</button>
+        <button class="modal__close" id="cerrarModalDetalle" aria-label="Cerrar">&times;</button>
+      </div>
     </div>
     <div class="modal__body" id="modalDetalleBody"></div>
   </div>
@@ -2627,5 +2618,9 @@
 <script src="tableros.js"></script>
 <script src="cruce.js"></script>
 <script src="base_previa.js"></script>
+<script src="capita.js"></script>
+<script src="campos_ficha.js"></script>
+<script src="respuestas_ficha.js"></script>
+<script src="imprimir_ficha.js"></script>
 </body>
 </html>

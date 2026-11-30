@@ -20,6 +20,15 @@
    formulario lo usa para abrirla en el modo que corresponde. Quien decide
    al guardar es guardar_encuesta.js.
 
+   POST {accion: 'imprimir', codigo}
+   La misma ficha, para la hoja impresa o en PDF (RN-232, imprimir_ficha.js),
+   con lo que el formulario no guarda: el nombre de quien la diligenció, las
+   visitas, las caracterizaciones anteriores y el nombre de cada acción del
+   plan. La recibe exactamente quien recibe el GET. Va por POST porque deja
+   una copia fuera de la aplicación: el código no viaja en la dirección y la
+   petición lleva la marca anti-CSRF. Queda en aud.acceso_sensible con su
+   propio grupo («impresion»): así se distingue de abrirla para corregirla.
+
    POST {accion: 'eliminar', codigo, motivo}
    Sólo el usuario maestro (ficha.eliminar) elimina una ficha de la base, con
    motivo. Se borran la ficha y lo que cuelga de ella —familias de la visita,
@@ -33,9 +42,9 @@
 
 'use strict';
 
-const { obtenerPool } = require('./_db');
+const { obtenerPool, aLaVez } = require('./_db');
 const { requerirSesion } = require('./_auth');
-const { leerFichaCompleta } = require('./_ficha_completa');
+const { leerFichaCompleta, leerFichasCompletas, nombresDeAcciones } = require('./_ficha_completa');
 const roles = require('../roles.js');
 
 const LARGO_MINIMO_MOTIVO = 10;
@@ -60,10 +69,41 @@ async function buscarFicha(pool, codigo) {
   `, [codigo])).rows[0] || null;
 }
 
-async function leer(req, res, usuario, busqueda) {
+/* A quién se le entrega la ficha entera. Es una sola decisión para corregirla
+   y para imprimirla: la impresión no puede ser una puerta más ancha. Devuelve
+   null cuando ya respondió que no. */
+function decidirAcceso(res, usuario, fila, mensajeSinPermiso) {
   const alcance = roles.alcanceDeLectura(usuario.rol);
-  if (!alcance) return res.status(403).json({ error: 'Su rol no permite consultar fichas', codigo: 'sin_permiso' });
+  if (!alcance) {
+    res.status(403).json({ error: 'Su rol no permite consultar fichas', codigo: 'sin_permiso' });
+    return null;
+  }
+  /* RN-224.3: fuera del equipo la ficha «no existe», igual que antes cuando
+     el equipo iba en el WHERE. */
+  if (!fila || (alcance !== 'todas' && !roles.esDeSuEquipo(usuario, { equipoSaludId: Number(fila.equipo_salud_id) }))) {
+    res.status(404).json({ error: 'No existe ninguna ficha con ese código.' });
+    return null;
+  }
 
+  const fichaRef = { equipoSaludId: Number(fila.equipo_salud_id), responsableId: Number(fila.responsable_id) };
+  const autorizado = (fila.autorizados || []).map(String).indexOf(String(usuario.id)) !== -1;
+  const corregible = roles.puedeCorregir(usuario, fichaRef) || autorizado;
+  if (!corregible && !roles.puedeEvolucionar(usuario, fichaRef)) {
+    res.status(403).json({ error: mensajeSinPermiso, codigo: 'sin_permiso' });
+    return null;
+  }
+  return { autorizado: autorizado, corregible: corregible };
+}
+
+/* RN-224.2: quién la consultó, cuándo y para qué. */
+function registrarAcceso(pool, fila, usuario, grupo) {
+  return pool.query(`
+    INSERT INTO aud.acceso_sensible (ficha_id, funcionario_id, grupo_dato)
+    VALUES ($1, $2, $3)
+  `, [fila.id, usuario.funcionarioId, grupo]);
+}
+
+async function leer(req, res, usuario, busqueda) {
   const codigo = codigoPedido(req);
   if (codigo === '') return res.status(400).json({ error: 'Falta el parámetro «codigo».' });
 
@@ -72,28 +112,17 @@ async function leer(req, res, usuario, busqueda) {
      _db.js). */
   const pool = obtenerPool();
   try {
-    let fila = await busqueda;
-    /* RN-224.3: fuera del equipo la ficha «no existe», igual que antes cuando
-       el equipo iba en el WHERE. */
-    if (fila && alcance !== 'todas' && !roles.esDeSuEquipo(usuario, { equipoSaludId: Number(fila.equipo_salud_id) })) fila = null;
-
-    if (!fila) return res.status(404).json({ error: 'No existe ninguna ficha con ese código.' });
-
-    const fichaRef = { equipoSaludId: Number(fila.equipo_salud_id), responsableId: Number(fila.responsable_id) };
-    const autorizado = (fila.autorizados || []).map(String).indexOf(String(usuario.id)) !== -1;
-    const corregible = roles.puedeCorregir(usuario, fichaRef) || autorizado;
-    if (!corregible && !roles.puedeEvolucionar(usuario, fichaRef)) {
-      return res.status(403).json({ error: 'Puede ver esta ficha, pero no corregirla ni evolucionar su plan: ' +
-        'la diligenció otra persona de su equipo.', codigo: 'sin_permiso' });
-    }
+    const fila = await busqueda;
+    const acceso = decidirAcceso(res, usuario, fila, 'Puede ver esta ficha, pero no corregirla ni evolucionar su plan: ' +
+      'la diligenció otra persona de su equipo.');
+    if (!acceso) return undefined;
+    const autorizado = acceso.autorizado;
+    const corregible = acceso.corregible;
 
     /* El registro del acceso no depende de la lectura: van a la vez. */
     const [encuesta] = await Promise.all([
       leerFichaCompleta(pool, fila.id),
-      pool.query(`
-        INSERT INTO aud.acceso_sensible (ficha_id, funcionario_id, grupo_dato)
-        VALUES ($1, $2, 'ficha_completa')
-      `, [fila.id, usuario.funcionarioId])
+      registrarAcceso(pool, fila, usuario, 'ficha_completa')
     ]);
 
     /* RN-228: lo registrado en el plan sólo se completa, salvo para los roles
@@ -109,6 +138,76 @@ async function leer(req, res, usuario, busqueda) {
   } catch (error) {
     console.error('Error al leer la ficha completa:', error.message);
     return res.status(500).json({ error: 'No fue posible leer la ficha.' });
+  }
+}
+
+/* RN-232 — La ficha para la hoja impresa. */
+async function imprimir(req, res, usuario) {
+  const cuerpo = req.body && typeof req.body === 'object' ? req.body : {};
+  const codigo = String(cuerpo.codigo || '').trim();
+  if (!codigo) return res.status(400).json({ error: 'Falta la ficha que se quiere imprimir.', campo: 'codigo' });
+
+  const pool = obtenerPool();
+  try {
+    const fila = await buscarFicha(pool, codigo);
+    const acceso = decidirAcceso(res, usuario, fila, 'Puede ver el resumen de esta ficha, pero no imprimirla completa: ' +
+      'la diligenció otra persona de su equipo.');
+    if (!acceso) return undefined;
+
+    const [leidas, responsables, visitas, antecedentes] = await aLaVez(pool, [
+      function () { return leerFichasCompletas(pool, [fila.id]); },
+      function () { return pool.query('SELECT nombre_completo FROM aps.funcionario WHERE id = $1', [fila.responsable_id]); },
+      /* Las visitas después de la primera, que es la ficha misma (RN-051). */
+      function () {
+        return pool.query(`
+          SELECT v.numero, to_char(v.fecha, 'YYYY-MM-DD') AS fecha, v.integrantes, r.nombre_completo
+            FROM aps.visita_ficha v
+            JOIN aps.funcionario r ON r.id = v.responsable_id
+           WHERE v.ficha_id = $1
+           ORDER BY v.numero
+        `, [fila.id]);
+      },
+      /* RN-230: dónde se había caracterizado antes cada familia. */
+      function () {
+        return pool.query(`
+          SELECT fa.codigo, a.origen, a.referencia, to_char(a.fecha, 'YYYY-MM-DD') AS fecha, a.ebs
+            FROM aps.familia_antecedente a
+            JOIN aps.familia_ficha ff ON ff.id = a.familia_ficha_id
+            JOIN aps.familia fa       ON fa.id = ff.familia_id
+           WHERE ff.ficha_id = $1
+           ORDER BY a.fecha, a.referencia
+        `, [fila.id]);
+      },
+      /* Sin registro no hay impresión: si la auditoría falla, no se entrega. */
+      function () { return registrarAcceso(pool, fila, usuario, 'impresion'); }
+    ]);
+
+    const leida = leidas[0];
+    if (!leida) return res.status(404).json({ error: 'No existe ninguna ficha con ese código.' });
+
+    const porFamilia = {};
+    antecedentes.rows.forEach(function (a) {
+      (porFamilia[a.codigo] = porFamilia[a.codigo] || [])
+        .push({ origen: a.origen, referencia: a.referencia, fecha: a.fecha, ebs: a.ebs });
+    });
+
+    return res.status(200).json({
+      encuesta: leida.encuesta,
+      impresion: {
+        estado: leida.meta.estado,
+        personasPorHabitacion: leida.meta.personasPorHabitacion,
+        hacinamiento: leida.meta.hacinamiento,
+        responsable: responsables.rows[0] ? responsables.rows[0].nombre_completo : null,
+        visitas: visitas.rows.map(function (v) {
+          return { numero: Number(v.numero), fecha: v.fecha, integrantes: Number(v.integrantes) || 0, responsable: v.nombre_completo };
+        }),
+        antecedentes: porFamilia,
+        acciones: await nombresDeAcciones(pool, [leida])
+      }
+    });
+  } catch (error) {
+    console.error('Error al preparar la ficha para imprimir:', error.message);
+    return res.status(500).json({ error: 'No fue posible preparar la ficha para imprimir.' });
   }
 }
 
@@ -200,6 +299,7 @@ module.exports = async (req, res) => {
   if (req.method === 'GET') return leer(req, res, usuario, busqueda);
 
   const accion = req.body && typeof req.body === 'object' ? String(req.body.accion || '') : '';
+  if (accion === 'imprimir') return imprimir(req, res, usuario);
   if (accion === 'eliminar') return eliminar(req, res, usuario);
   return res.status(400).json({ error: 'Acción desconocida.' });
 };

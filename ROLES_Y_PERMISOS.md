@@ -104,6 +104,7 @@ sesión.
 | `ficha.eliminar` — eliminar una ficha de la base, con motivo (RN‑225) | — | — | — | — | Sí |
 | `catalogos.consultar` — territorios, acciones, CUPS | Sí | Sí | Sí | Sí | Sí |
 | `base_previa.consultar` — «¿Ya fue caracterizada?»: buscar en la base 2025 – primer semestre 2026 y en las fichas de la app; sólo avisa, no muestra la ficha (RN‑230) | Sí | Sí | Sí | Sí | Sí |
+| `capita.consultar` — «¿Capita con la Red Ladera?»: si una persona está en la población capitada de las EAPB, por su documento; sin nombres (RN‑231) | Sí | Sí | Sí | Sí | Sí |
 | `usuarios.ver` — la vista de usuarios | — | — | Sí | Sí | Sí |
 | `usuarios.crear` — crear cuentas (la coordinación, sólo del personal asistencial) | — | — | Sí | Sí | Sí |
 | `usuarios.modificar` — cambiar nombre, rol, equipo, contacto y estado | — | — | — | Sí | Sí |
@@ -139,6 +140,15 @@ Consecuencias en la interfaz:
   también a quien puede ver la ficha pero no corregirla. Los grupos sensibles de
   RN‑224 (salud, etnia, orientación sexual, violencias) sólo llegan con la ficha
   completa de **Corregir**.
+- **Imprimir** (RN‑232) da la ficha completa, lista para papel o PDF, a quien ya
+  la recibe entera para corregirla o evolucionar su plan: la coordinación, el
+  administrador y el maestro, cualquiera; el profesional, las de su equipo y las
+  de los EBS que apoya; el técnico, las suyas; y quien tenga una autorización
+  vigente. No hay un permiso aparte: la misma decisión de `/api/ficha_completa`
+  (`decidirAcceso`), en la acción `imprimir` (POST). Cada una queda en
+  `aud.acceso_sensible` con el grupo `impresion`, y sin ese registro no se
+  entrega. La ficha que no ha subido la imprime quien la capturó, desde su
+  equipo y sin pasar por el servidor.
 - **Corregir** una ficha que ya está en la base es de la coordinación, el
   administrador y el maestro. El personal asistencial la corrige sólo con una
   **autorización vigente** sobre esa ficha; sin ella el botón aparece
@@ -301,6 +311,7 @@ máximo 128, y al cambiarla debe ser distinta de la anterior.
 | Fuerza bruta | 5 fallos seguidos bloquean la cuenta 15 minutos; más de 30 fallos desde una misma IP en 15 minutos responden 429. Ambos contadores viven en la base (`aps.usuario`, `aps.intento_acceso`), no en memoria: en Vercel cada petición puede caer en un proceso distinto. |
 | Token de sesión | 32 bytes aleatorios; en la base sólo su SHA‑256 (`aps.sesion.id`). Cookie `aps_sesion` con `HttpOnly`, `SameSite=Strict`, `Path=/` y `Secure` fuera de localhost. |
 | Vigencia | Tope absoluto 12 h; caduca a las 4 h sin uso de la API. Cerrar sesión y cambiar la contraseña revocan en la base (la segunda cierra además las otras sesiones del usuario). |
+| Sesión vencida | Un 401 cierra la sesión local y lleva al acceso. La excepción es la renovación automática de la copia de RN‑230 (`segundoPlano` en `sesion.js`): nadie la pidió, así que falla sin interrumpir una ficha y el acceso lo pide el siguiente paso de la persona. El servidor no entrega nada sin sesión en ningún caso. |
 | Bloqueo por inactividad (RN‑223.6) | A los 20 minutos sin actividad la aplicación se cubre, borra de la memoria la llave de las fichas y pide la contraseña de nuevo; la ficha en curso no se pierde. Abrir la aplicación desde cero también la pide, salvo recién ingresada: la llave sólo vive en la memoria de la página. |
 | Fichas en el dispositivo (RN‑223.1, RN‑224.2) | Cifradas ficha por ficha con XChaCha20‑Poly1305 y una llave al azar por persona y dispositivo (`boveda.js`). Esa llave queda envuelta con una derivada de la contraseña (PBKDF2‑SHA‑256, 600 000 rondas, sal propia) y con la de custodia; sin envolver sólo existe en memoria. En claro sólo queda de quién es cada ficha y si subió. Lo que otra persona dejó antes de esta versión sigue en claro hasta que esa persona entre: nadie puede cifrarlo sin su contraseña. |
 | Sin red (RN‑223) | El perfil público (nombre, rol, equipo; nunca el token) queda en `localStorage` para abrir la aplicación sin señal; el servidor confirma o cierra la sesión cuando vuelve la red. |
