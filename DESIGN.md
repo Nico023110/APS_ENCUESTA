@@ -341,7 +341,11 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   fechas lado a lado; y el resto, un dato por línea. Lo que no dice nada («No»,
   «No aplica», «Sin modificaciones») va en texto llano; lo excepcional
   conserva su distintivo. Las celdas se eligen por su `data-label`, nunca por
-  su posición.
+  su posición. Las acciones van **al pie**: en una fila de tarjetas los
+  botones quedan a la misma altura, y el aire sobrante queda sobre el filete,
+  no debajo. Las de consulta (Ver, Imprimir, Corregir, Autorizar) llenan
+  **una sola fila**, cada una según su palabra, y la papelera la cierra; bajo
+  360 px de tarjeta pierden el ícono, nunca la palabra (2026‑12‑02).
 - **Reportes: menú lateral + vista.** Las tres vistas del apartado (tablero
   de población, productividad, descargas) comparten un menú de 232 px a la
   izquierda, pegajoso bajo la cabecera; con él el contenedor se ensancha a

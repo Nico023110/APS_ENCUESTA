@@ -189,6 +189,21 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
   check('Sin errores de JS', app.errores.length === 0, app.errores.join(' | '));
 
+  /* styles.css pone las acciones al pie con nueve renglones de datos y uno
+     que toma lo que sobra: si la tarjeta gana o pierde una celda, hay que
+     ajustar ese número. */
+  console.log('\n=== Tarjeta: acciones al pie ===');
+  const etiquetas = Array.from(app.doc.querySelectorAll('#historialTableBody tr.historial-ficha')).map(function (tr) {
+    return Array.from(tr.children).map(function (td) { return td.dataset.label || td.className; }).join('|');
+  });
+  check('cada tarjeta tiene las 13 celdas de siempre (nueve renglones de datos y las acciones)',
+    etiquetas.length > 0 && etiquetas.every(function (e) {
+      return e === 'Ficha|Estado|Plan de cuidado|Caracterización|Subida|Modificación|Territorio|Microterritorio|Dirección|' +
+        'Personas/Hab.|Hacinamiento|Situación inminente|actions-cell';
+    }), etiquetas[0]);
+  const estilos = fs.readFileSync(path.join(BASE, 'styles.css'), 'utf8');
+  check('  y styles.css las reparte así', /#historialTable tr\.historial-ficha \{ grid-template-rows: repeat\(9, auto\) 1fr; \}/.test(estilos));
+
   console.log('\n---------------------------------------------');
   console.log('Pasadas: ' + ok + '   Fallidas: ' + fail);
   process.exit(fail > 0 ? 1 : 0);

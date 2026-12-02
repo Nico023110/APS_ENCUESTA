@@ -2709,8 +2709,17 @@ button.atencion__fila:focus-visible {
 .prioridad-chip--prioritaria::before { background: var(--warn-600); }
 
 
+/* Las acciones van al pie de la tarjeta. Las tarjetas de una misma fila
+   miden lo mismo, y con las acciones pegadas al último dato quedaban a
+   alturas distintas y con un hueco abajo. La tarjeta tiene nueve renglones
+   de datos (ficha, plan, tres de lugar, fechas, personas y hacinamiento,
+   situación, modificación) y el décimo, el de las acciones, toma lo que
+   sobra: pruebas/historial_roles.test.js cuenta las celdas. */
+#historialTable tr.historial-ficha { grid-template-rows: repeat(9, auto) 1fr; }
+
 #historialTable td.actions-cell {
   grid-column: 1 / -1;
+  align-self: end;
   flex-direction: row;
   align-items: center;
   justify-content: flex-end;
@@ -2732,16 +2741,25 @@ button.atencion__fila:focus-visible {
 
 /* En una tarjeta angosta (celular) las píldoras dejan el ícono y conservan
    la palabra: así caben con la papelera en una sola fila. */
-@container (max-width: 320px) {
+@container (max-width: 360px) {
   .acciones-ficha__boton i { display: none; }
-  .acciones-ficha__boton { padding: 6px var(--s-3); }
+  .acciones-ficha__fila .acciones-ficha__boton { padding: 6px 4px; }
 }
 
+/* Las de consulta llenan la fila, cada una según su palabra, y la papelera
+   cierra la misma fila: antes, en una tarjeta de 340 px, la papelera bajaba
+   sola a otra línea y la fila quedaba corta a la izquierda (2026-12-02). */
 .acciones-ficha__fila {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
+}
+
+.acciones-ficha__fila .acciones-ficha__boton {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 30px;
 }
 
 .acciones-ficha .btn {
@@ -2787,7 +2805,7 @@ button.atencion__fila:focus-visible {
 }
 
 .acciones-ficha__eliminar {
-  margin-left: auto;
+  flex: none;
   width: 30px;
   height: 30px;
   padding: 0;
