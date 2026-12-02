@@ -9003,7 +9003,47 @@ select::-ms-expand { display: none; }
 .mudanza--fuerte .mudanza__boton { background: #fff; color: var(--brand-700); }
 .mudanza__boton:disabled { opacity: 0.65; cursor: default; }
 .mudanza__boton:focus-visible { outline: 3px solid var(--brand-300); outline-offset: 2px; }
+/* La alerta al entrar: el diálogo de la aplicación (.modal), con la fecha
+   destacada como la franja, y lo que falta sincronizar en ámbar. */
+.mudanza-alerta__cabecera { justify-content: flex-start; }
+.mudanza-alerta__titulo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-h2);
+  line-height: 1.3;
+  color: var(--brand-800);
+}
+.mudanza-alerta__titulo .mudanza__icono { flex: none; margin-top: 2px; font-size: 22px; color: var(--brand-600); }
+.mudanza-alerta__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--ink-700);
+}
+.mudanza-alerta__fecha {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-control);
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-800);
+  font-size: var(--fs-h3);
+  font-weight: 700;
+}
+.mudanza-alerta__fecha .mudanza__icono { flex: none; font-size: 20px; color: var(--brand-600); }
+.mudanza-alerta__texto { margin: 0; }
+.mudanza-alerta__acciones { flex-wrap: wrap; margin-top: var(--s-1); }
+.mudanza-alerta__acciones .btn { min-height: 44px; text-decoration: none; }
+.mudanza-alerta__acciones .btn:disabled { opacity: 0.65; cursor: default; }
 @media (max-width: 640px) {
+  .mudanza-alerta__acciones { flex-direction: column-reverse; align-items: stretch; }
   .mudanza--fuerte { padding: var(--s-4); margin-bottom: var(--s-4); }
   .mudanza--aviso { margin-bottom: var(--s-3); padding: var(--s-2) var(--s-3); }
   .mudanza__boton { flex: 1 1 100%; }

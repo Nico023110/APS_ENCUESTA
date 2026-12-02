@@ -40,6 +40,8 @@ Las horas del corte y de la apertura se cambian en `mudanza.json`. Si se quiere 
 | Cerrada (corte → apertura) | Sólo si se deja un margen entre las dos. Un bloque azul que no se cierra: «se está migrando», cuándo abre la nueva y cuántas fichas le faltan, con «Sincronizar ahora». «Nueva encuesta» y «Empezar otra» quedan bloqueados, con explicación. |
 | Mudada (desde la apertura) | Un bloque azul que no se cierra: «Esta ya no es la dirección de la aplicación. Ahora se usa en ebs.saludladera.gov.co, el servidor institucional, con el mismo usuario y contraseña.» A quien le falta subir algo se lo pide primero, con «Sincronizar ahora»; con todo arriba, el botón «Ir a ebs.saludladera.gov.co». Fichas nuevas bloqueadas. En Instalar: «no instale esta». |
 
+Además, **al entrar a la aplicación** (no en el acceso ni en Instalar) sale una ventana de alerta con lo mismo de la fase, que se cierra con «Entendido». Sale una vez por apertura de la app (no al cambiar de pantalla ni al recargar) y otra vez al pasar la fecha. Antes de la fecha muestra la fecha destacada y, si faltan fichas, «Sincronizar ahora»; tampoco dice el link nuevo. Si la app pide la contraseña al abrir, la alerta espera a que se escriba.
+
 ## Paso 1 — Encender el aviso
 
 1. En `mudanza.json`:

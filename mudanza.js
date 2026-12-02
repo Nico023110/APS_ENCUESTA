@@ -20,6 +20,10 @@
                      (vacía o igual al corte: a la misma hora del corte).
      mensaje         si no está vacío, reemplaza el texto de la franja previa.
 
+   ADEMÁS, AL ENTRAR A LA APLICACIÓN (no en el acceso ni en Instalar), una
+   ventana de alerta con lo mismo, que se cierra con «Entendido»: una vez por
+   apertura y por fase. Antes de la fecha tampoco dice la dirección nueva.
+
    LO QUE HACE, POR FASE (sólo en la dirección vieja)
      aviso    (antes del corte) una franja delgada arriba en el acceso, en la
               aplicación y en Instalar: la fecha de la migración al servidor
@@ -54,11 +58,15 @@
   const ENTRE_CONSULTAS_MS = 5 * 60 * 1000;
   const ZONA = 'America/Bogota';
   const SERVIDOR = 'servidor institucional';
+  const CLAVE_ALERTA_VISTA = 'aps_mudanza_alerta_vista';
+  const ID_ALERTA = 'mudanzaAlerta';
 
   let configuracion = normalizar(leerGuardada());
   let estadoSincronia = null;
   let ultimaConsulta = 0;
   let firmaPintada = '';
+  let firmaAlerta = '';
+  let focoAntesDeLaAlerta = null;
 
   /* ---------------------------------------------------------
      Configuración
@@ -132,9 +140,9 @@
     return f === 'cerrada' || f === 'mudada';
   }
 
-  /* «el sábado 5 de diciembre a las 12 del mediodía», «el viernes 27 de
-     noviembre a las 4:00 p. m.», en la hora de Colombia. */
-  function cuando(instante) {
+  /* En la hora de Colombia: { dia: 'sábado 5 de diciembre', hora: '12 del
+     mediodía', una: false }. */
+  function partesDe(instante) {
     const partes = {};
     new Intl.DateTimeFormat('es-CO', {
       timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long',
@@ -142,9 +150,24 @@
     }).formatToParts(new Date(instante)).forEach(function (parte) { partes[parte.type] = parte.value; });
     const periodo = String(partes.dayPeriod || '').replace(/\s+/g, ' ').trim();
     const mediodia = partes.hour === '12' && partes.minute === '00' && /^p/i.test(periodo);
-    const hora = mediodia ? '12 del mediodía' : partes.hour + ':' + partes.minute + (periodo ? ' ' + periodo : '');
-    return 'el ' + partes.weekday + ' ' + partes.day + ' de ' + partes.month +
-      (partes.hour === '1' ? ' a la ' : ' a las ') + hora;
+    return {
+      dia: partes.weekday + ' ' + partes.day + ' de ' + partes.month,
+      hora: mediodia ? '12 del mediodía' : partes.hour + ':' + partes.minute + (periodo ? ' ' + periodo : ''),
+      una: partes.hour === '1'
+    };
+  }
+
+  /* «el sábado 5 de diciembre a las 12 del mediodía», «el viernes 27 de
+     noviembre a la 1:00 p. m.». */
+  function cuando(instante) {
+    const p = partesDe(instante);
+    return 'el ' + p.dia + (p.una ? ' a la ' : ' a las ') + p.hora;
+  }
+
+  /* «Sábado 5 de diciembre, 12 del mediodía»: la fecha sola, para destacarla. */
+  function fechaDestacada(instante) {
+    const p = partesDe(instante);
+    return p.dia.charAt(0).toUpperCase() + p.dia.slice(1) + ', ' + p.hora;
   }
 
   function cantidad(n, uno, varios) { return n === 1 ? '1 ' + uno : n + ' ' + varios; }
@@ -223,11 +246,7 @@
     if (s.pendientes > 0) {
       salida.pendientes.push('Antes de cambiarse, sincronice ' + (s.pendientes === 1 ? 'su ficha' : 'sus ' + s.pendientes + ' fichas') +
         ': sólo está' + (s.pendientes === 1 ? '' : 'n') + ' en este equipo.');
-      salida.acciones.push({
-        tipo: 'subir',
-        texto: s.estado === 'subiendo' ? 'Sincronizando…' : s.estado === 'sin-red' ? 'Esperando señal' : 'Sincronizar ahora',
-        deshabilitado: s.estado === 'subiendo' || s.estado === 'sin-red'
-      });
+      salida.acciones.push(accionSincronizar(s));
     }
     if (s.conOtraLlave) {
       salida.pendientes.push('Falta abrir lo que guardó con su contraseña anterior: en Inicio, «Abrir».');
@@ -242,6 +261,44 @@
       salida.acciones.push({ tipo: 'enlace', texto: 'Ir a ' + c.host, ruta: '/' });
     } else if (!mudada) {
       salida.textos.push('Aquí ya no se pueden empezar fichas nuevas.');
+    }
+    return salida;
+  }
+
+  function accionSincronizar(s) {
+    return {
+      tipo: 'subir',
+      texto: s.estado === 'subiendo' ? 'Sincronizando…' : s.estado === 'sin-red' ? 'Esperando señal' : 'Sincronizar ahora',
+      deshabilitado: s.estado === 'subiendo' || s.estado === 'sin-red'
+    };
+  }
+
+  /* La alerta al entrar a la aplicación: antes de la fecha, la migración con
+     la fecha destacada (sin la dirección nueva); desde la fecha, lo mismo que
+     dice el bloque de arriba. Siempre se cierra con «Entendido». */
+  function contenidoAlerta() {
+    const f = fase();
+    if (f === 'ninguna') return null;
+    const c = configuracion;
+    if (f !== 'aviso') {
+      const bloque = contenido('aplicacion');
+      bloque.acciones.unshift({ tipo: 'cerrar', texto: 'Entendido' });
+      return bloque;
+    }
+    const salida = {
+      titulo: 'La aplicación se migrará al ' + SERVIDOR,
+      fecha: fechaDestacada(c.corte),
+      textos: c.mensaje ? [c.mensaje] : [
+        'Antes de esa hora, todas las fichas deben estar sincronizadas.',
+        'Lo que quede sin sincronizar en este equipo no pasa solo al servidor nuevo.'
+      ],
+      pendientes: [],
+      acciones: [{ tipo: 'cerrar', texto: 'Entendido' }]
+    };
+    const s = estadoSincronia;
+    if (s && s.pendientes > 0) {
+      salida.pendientes.push(s.pendientes === 1 ? 'Le falta 1 ficha por sincronizar.' : 'Le faltan ' + s.pendientes + ' fichas por sincronizar.');
+      salida.acciones.push(accionSincronizar(s));
     }
     return salida;
   }
@@ -341,6 +398,11 @@
   function pintar() {
     const pagina = paginaActual();
     if (!pagina) return;
+    pintarArriba(pagina);
+    pintarAlerta(pagina);
+  }
+
+  function pintarArriba(pagina) {
     const datos = contenido(pagina);
     const firma = datos ? JSON.stringify(datos) : '';
     const actual = document.getElementById('mudanza');
@@ -355,6 +417,142 @@
     const caja = construir(datos);
     if (donde.despuesDe) donde.padre.insertBefore(caja, donde.despuesDe.nextSibling);
     else donde.padre.insertBefore(caja, donde.padre.firstChild);
+  }
+
+  /* ---------------------------------------------------------
+     La alerta al entrar
+     ---------------------------------------------------------
+     Además de lo de arriba, una ventana al entrar a la aplicación (no en el
+     acceso ni en Instalar): una vez por apertura (sessionStorage) y por fase,
+     así que quien entró antes de la fecha la vuelve a ver después. Usa el
+     diálogo de la aplicación (.modal-overlay). Nunca tapa la pantalla de
+     contraseña (#bloqueoSesion, que va por debajo): mientras esa está abierta
+     la alerta espera, o se retira sin darse por vista. */
+
+  function claveAlerta() {
+    return configuracion ? fase() + '|' + configuracion.corte : '';
+  }
+
+  function alertaYaVista() {
+    try { return window.sessionStorage.getItem(CLAVE_ALERTA_VISTA) === claveAlerta(); } catch (error) { return false; }
+  }
+
+  function contrasenaEnPantalla() {
+    const bloqueo = document.getElementById('bloqueoSesion');
+    return Boolean(bloqueo && !bloqueo.hidden);
+  }
+
+  function pintarAlerta(pagina) {
+    const actual = document.getElementById(ID_ALERTA);
+    const datos = pagina === 'aplicacion' ? contenidoAlerta() : null;
+    if (!datos || contrasenaEnPantalla()) { if (actual) quitarAlerta(); return; }
+    if (!actual && alertaYaVista()) return;
+    const firma = JSON.stringify(datos);
+    if (actual && firma === firmaAlerta) return;
+    firmaAlerta = firma;
+
+    if (actual) {
+      const tarjeta = actual.querySelector('[role="alertdialog"]');
+      const conFoco = tarjeta.contains(document.activeElement);
+      llenarAlerta(tarjeta, datos);
+      if (conFoco) enfocarPrincipal(tarjeta);
+      return;
+    }
+    focoAntesDeLaAlerta = document.activeElement;
+    const velo = elemento('div', 'modal-overlay mudanza-alerta');
+    velo.id = ID_ALERTA;
+    const tarjeta = elemento('div', 'modal modal--small mudanza-alerta__tarjeta');
+    tarjeta.setAttribute('role', 'alertdialog');
+    tarjeta.setAttribute('aria-modal', 'true');
+    tarjeta.setAttribute('aria-labelledby', ID_ALERTA + 'Titulo');
+    tarjeta.setAttribute('aria-describedby', ID_ALERTA + 'Cuerpo');
+    llenarAlerta(tarjeta, datos);
+    velo.appendChild(tarjeta);
+    velo.addEventListener('keydown', teclaEnAlerta);
+    document.body.appendChild(velo);
+    enfocarPrincipal(tarjeta);
+  }
+
+  function llenarAlerta(tarjeta, datos) {
+    tarjeta.textContent = '';
+    const cabecera = elemento('div', 'modal__header mudanza-alerta__cabecera');
+    const titulo = elemento('h2', 'mudanza-alerta__titulo');
+    titulo.id = ID_ALERTA + 'Titulo';
+    titulo.appendChild(icono(datos.fecha ? 'ph-megaphone' : 'ph-arrow-square-out'));
+    titulo.appendChild(document.createTextNode(datos.titulo));
+    cabecera.appendChild(titulo);
+    tarjeta.appendChild(cabecera);
+
+    const cuerpo = elemento('div', 'modal__body mudanza-alerta__cuerpo');
+    cuerpo.id = ID_ALERTA + 'Cuerpo';
+    if (datos.fecha) {
+      const fecha = elemento('p', 'mudanza-alerta__fecha');
+      fecha.appendChild(icono('ph-calendar-blank'));
+      fecha.appendChild(document.createTextNode(datos.fecha));
+      cuerpo.appendChild(fecha);
+    }
+    datos.textos.filter(Boolean).forEach(function (t) { cuerpo.appendChild(elemento('p', 'mudanza-alerta__texto', t.trim())); });
+    datos.pendientes.forEach(function (t) { cuerpo.appendChild(elemento('p', 'mudanza__pendiente', t)); });
+
+    /* Como en los demás diálogos: «Entendido» primero y la acción principal al
+       final; si no hay otra, «Entendido» es la principal. */
+    const acciones = elemento('div', 'form-actions mudanza-alerta__acciones');
+    const soloCerrar = datos.acciones.length === 1;
+    datos.acciones.forEach(function (accion) {
+      const clase = 'btn ' + (accion.tipo === 'cerrar' && !soloCerrar ? 'btn--ghost' : 'btn--primary');
+      let nodo;
+      if (accion.tipo === 'enlace') {
+        nodo = elemento('a', clase, accion.texto);
+        nodo.href = configuracion.nueva + accion.ruta;
+        nodo.rel = 'noopener';
+        nodo.target = '_blank';
+      } else {
+        nodo = elemento('button', clase, accion.texto);
+        nodo.type = 'button';
+        nodo.disabled = Boolean(accion.deshabilitado);
+        nodo.addEventListener('click', accion.tipo === 'cerrar' ? cerrarAlerta : subirAhora);
+      }
+      nodo.dataset.accion = accion.tipo;
+      acciones.appendChild(nodo);
+    });
+    cuerpo.appendChild(acciones);
+    tarjeta.appendChild(cuerpo);
+  }
+
+  function enfocables(tarjeta) {
+    return Array.prototype.filter.call(tarjeta.querySelectorAll('a[href], button'), function (n) { return !n.disabled; });
+  }
+
+  function enfocarPrincipal(tarjeta) {
+    const lista = enfocables(tarjeta);
+    const principal = lista[lista.length - 1];
+    if (principal && typeof principal.focus === 'function') principal.focus();
+  }
+
+  /* Esc cierra; Tab no sale de la ventana. */
+  function teclaEnAlerta(evento) {
+    if (evento.key === 'Escape') { evento.preventDefault(); cerrarAlerta(); return; }
+    if (evento.key !== 'Tab') return;
+    const lista = enfocables(evento.currentTarget);
+    if (!lista.length) return;
+    const primero = lista[0];
+    const ultimo = lista[lista.length - 1];
+    if (evento.shiftKey && document.activeElement === primero) { evento.preventDefault(); ultimo.focus(); }
+    else if (!evento.shiftKey && document.activeElement === ultimo) { evento.preventDefault(); primero.focus(); }
+  }
+
+  function cerrarAlerta() {
+    try { window.sessionStorage.setItem(CLAVE_ALERTA_VISTA, claveAlerta()); } catch (error) { /* se cierra sólo en pantalla */ }
+    quitarAlerta();
+  }
+
+  function quitarAlerta() {
+    const actual = document.getElementById(ID_ALERTA);
+    if (actual) actual.remove();
+    firmaAlerta = '';
+    const anterior = focoAntesDeLaAlerta;
+    focoAntesDeLaAlerta = null;
+    if (anterior && anterior !== document.body && document.contains(anterior) && typeof anterior.focus === 'function') anterior.focus();
   }
 
   function subirAhora() {
@@ -407,6 +605,11 @@
   function iniciar() {
     pintar();
     consultar(true);
+    /* La pantalla de contraseña abre y cierra: la alerta espera a que cierre. */
+    const bloqueo = document.getElementById('bloqueoSesion');
+    if (bloqueo && typeof window.MutationObserver === 'function') {
+      new window.MutationObserver(pintar).observe(bloqueo, { attributes: true, attributeFilter: ['hidden'] });
+    }
     window.setInterval(pintar, CADA_MINUTO_MS);
     window.addEventListener('online', function () { consultar(true); });
     document.addEventListener('visibilitychange', function () {

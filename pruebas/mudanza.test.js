@@ -11,9 +11,11 @@
    3. Desde el corte: «esta ya no es la dirección», la nueva; no se empiezan
       fichas en blanco (sí se termina la que está en pantalla), se dice qué
       falta subir y, con todo arriba, el enlace.
-   4. En la dirección nueva nunca aparece; sin señal sigue lo último que se vio;
+   4. Al entrar a la aplicación, además, una alerta con lo mismo, una vez por
+      apertura y por fase, que no tapa la pantalla de contraseña.
+   5. En la dirección nueva nunca aparece; sin señal sigue lo último que se vio;
       una configuración rara (http, fechas malas) es «apagado».
-   5. El mudanza.json del repositorio es válido y el servidor lo entrega.
+   6. El mudanza.json del repositorio es válido y el servidor lo entrega.
    ========================================================================= */
 
 'use strict';
@@ -49,7 +51,8 @@ const APERTURA = Date.parse('2026-12-07T06:00:00-05:00');
 const CON_MARGEN = Object.assign({}, ENCENDIDA, { apertura: '2026-12-07T06:00:00-05:00' });
 
 const PAGINAS = {
-  aplicacion: '<body><header class="app-header"></header><main class="app-main"><section class="view is-active" id="view-inicio"></section></main></body>',
+  aplicacion: '<body><header class="app-header"></header><main class="app-main"><section class="view is-active" id="view-inicio"></section></main>' +
+    '<div class="bloqueo" id="bloqueoSesion" hidden></div></body>',
   acceso: '<body class="cuerpo-acceso"><main class="puerta"><section class="puerta__acceso"><p id="avisoMotivo"></p><form id="formAcceso"></form></section></main></body>',
   instalar: '<body class="cuerpo-instalar"><main class="instalar"><header class="instalar__cabecera"></header><p id="avisoInstalada"></p></main></body>'
 };
@@ -73,6 +76,8 @@ async function abrir(opciones) {
   w.mostrarAvisoBreve = function (texto) { registro.avisos.push(texto); };
   w.sincronizarEncuestas = function () { registro.subidas++; };
   w.fichaTieneDatos = function () { return Boolean(opciones.fichaEnPantalla); };
+  if (opciones.sesionPrevia) Object.keys(opciones.sesionPrevia).forEach(function (k) { w.sessionStorage.setItem(k, opciones.sesionPrevia[k]); });
+  if (opciones.bloqueoAbierto) w.document.getElementById('bloqueoSesion').hidden = false;
   w.eval(CODIGO);
   await w.MUDANZA.consultar(true);
   if (opciones.sincronia) w.MUDANZA.alCambiarSincronia(opciones.sincronia);
@@ -84,6 +89,10 @@ async function abrir(opciones) {
     texto: caja ? caja.textContent.replace(/\s+/g, ' ').trim() : '',
     enlace: caja && caja.querySelector('a.mudanza__boton') ? caja.querySelector('a.mudanza__boton').href : null,
     boton: function (accion) { return caja ? caja.querySelector('[data-accion="' + accion + '"]') : null; },
+    alerta: function () { return w.document.getElementById('mudanzaAlerta'); },
+    textoAlerta: function () { const a = w.document.getElementById('mudanzaAlerta'); return a ? a.textContent.replace(/\s+/g, ' ').trim() : ''; },
+    botonAlerta: function (accion) { const a = w.document.getElementById('mudanzaAlerta'); return a ? a.querySelector('[data-accion="' + accion + '"]') : null; },
+    opciones: opciones,
     cerrar: function () { w.close(); }
   };
 }
@@ -210,6 +219,100 @@ async function abrir(opciones) {
   p.cerrar();
   p = await abrir({ pagina: 'aplicacion', ahora: APERTURA + 60000, configuracion: CON_MARGEN, sincronia: { estado: 'listo', pendientes: 0, ajenas: 0, conOtraLlave: false } });
   check('desde la apertura: el enlace', p.w.MUDANZA.fase() === 'mudada' && p.enlace === 'https://ebs.saludladera.gov.co/');
+  p.cerrar();
+
+  console.log('\n=== La alerta al entrar a la aplicación ===');
+  const tecla = function (p, key) {
+    p.alerta().dispatchEvent(new p.w.KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true }));
+  };
+  const pausa = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+
+  p = await abrir({ pagina: 'aplicacion', ahora: antes, configuracion: ENCENDIDA });
+  let alerta = p.alerta();
+  let dialogo = alerta && alerta.querySelector('[role="alertdialog"]');
+  check('antes de la fecha: sale la alerta al entrar', alerta !== null && dialogo !== null && dialogo.getAttribute('aria-modal') === 'true');
+  check('usa el diálogo de la aplicación', alerta.classList.contains('modal-overlay') && dialogo.classList.contains('modal'));
+  check('la alerta: migración al servidor institucional', /La aplicación se migrará al servidor institucional/.test(p.textoAlerta()), p.textoAlerta());
+  check('la alerta: la fecha destacada', (alerta.querySelector('.mudanza-alerta__fecha') || {}).textContent === 'Sábado 5 de diciembre, 12 del mediodía',
+    (alerta.querySelector('.mudanza-alerta__fecha') || {}).textContent);
+  check('la alerta: todas las fichas sincronizadas antes', /todas las fichas deben estar sincronizadas/.test(p.textoAlerta()));
+  check('la alerta tampoco dice la dirección nueva', p.textoAlerta().indexOf('ebs.saludladera') === -1 && alerta.querySelector('a') === null);
+  check('la franja de arriba sigue también', p.caja !== null && p.caja.classList.contains('mudanza--aviso'));
+  check('el foco queda en «Entendido»', p.w.document.activeElement === p.botonAlerta('cerrar'));
+  check('con nada pendiente, sólo «Entendido»', alerta.querySelectorAll('button').length === 1);
+  p.w.MUDANZA.alCambiarSincronia({ estado: 'pendiente', pendientes: 3, ajenas: 0, conOtraLlave: false });
+  check('con fichas pendientes: «Le faltan 3 fichas por sincronizar.»', p.textoAlerta().indexOf('Le faltan 3 fichas por sincronizar.') !== -1, p.textoAlerta());
+  check('y «Sincronizar ahora» como acción principal, al final', p.botonAlerta('subir') !== null &&
+    p.alerta().querySelector('.mudanza-alerta__acciones').lastElementChild === p.botonAlerta('subir'));
+  check('se actualiza en la misma ventana (no abre otra)', p.w.document.querySelectorAll('#mudanzaAlerta').length === 1);
+  p.botonAlerta('subir').click();
+  check('«Sincronizar ahora» sincroniza y la alerta sigue abierta', p.registro.subidas === 1 && p.alerta() !== null);
+  p.w.MUDANZA.alCambiarSincronia({ estado: 'listo', pendientes: 0, ajenas: 0, conOtraLlave: false });
+  check('al sincronizar desaparece lo pendiente', p.textoAlerta().indexOf('Le faltan') === -1 && p.botonAlerta('subir') === null);
+  p.botonAlerta('cerrar').click();
+  check('«Entendido» la cierra', p.alerta() === null);
+  p.w.MUDANZA.pintar();
+  check('y no vuelve en la misma apertura', p.alerta() === null);
+  check('la franja de arriba se queda', p.w.document.getElementById('mudanza') !== null);
+  p.opciones.ahora = CORTE + 60000;
+  p.w.MUDANZA.pintar();
+  check('pero al pasar la fecha sale otra vez, ya con la dirección nueva', p.alerta() !== null &&
+    /Esta ya no es la dirección de la aplicación/.test(p.textoAlerta()), p.textoAlerta());
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: antes, configuracion: ENCENDIDA, sesionPrevia: { aps_mudanza_alerta_vista: 'aviso|' + CORTE } });
+  check('ya vista en esta apertura: no se repite', p.alerta() === null && p.caja !== null);
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: antes, configuracion: ENCENDIDA });
+  tecla(p, 'Escape');
+  check('Esc la cierra', p.alerta() === null);
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: antes, configuracion: ENCENDIDA, sincronia: { estado: 'pendiente', pendientes: 1, ajenas: 0, conOtraLlave: false } });
+  p.botonAlerta('subir').focus();
+  tecla(p, 'Tab');
+  check('Tab no se sale de la ventana', p.w.document.activeElement === p.botonAlerta('cerrar'));
+  check('una: «Le falta 1 ficha por sincronizar.»', p.textoAlerta().indexOf('Le falta 1 ficha por sincronizar.') !== -1, p.textoAlerta());
+  p.cerrar();
+
+  for (const pagina of ['acceso', 'instalar']) {
+    p = await abrir({ pagina: pagina, ahora: antes, configuracion: ENCENDIDA });
+    check('en ' + pagina + ' no sale la alerta (sólo la franja)', p.alerta() === null && p.caja !== null);
+    p.cerrar();
+  }
+
+  p = await abrir({ pagina: 'aplicacion', ahora: antes, configuracion: ENCENDIDA, bloqueoAbierto: true });
+  check('con la pantalla de contraseña abierta, la alerta espera', p.alerta() === null);
+  p.w.document.getElementById('bloqueoSesion').hidden = true;
+  await pausa();
+  check('y sale cuando se cierra la de contraseña', p.alerta() !== null);
+  p.w.document.getElementById('bloqueoSesion').hidden = false;
+  await pausa();
+  check('si vuelve la de contraseña, la alerta se retira', p.alerta() === null);
+  p.w.document.getElementById('bloqueoSesion').hidden = true;
+  await pausa();
+  check('sin darse por vista: vuelve al cerrarse', p.alerta() !== null);
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: despues, configuracion: ENCENDIDA, sincronia: { estado: 'listo', pendientes: 0, ajenas: 0, conOtraLlave: false } });
+  check('desde la fecha: «Esta ya no es la dirección» en la alerta', /Esta ya no es la dirección de la aplicación/.test(p.textoAlerta()) &&
+    p.textoAlerta().indexOf('Ahora se usa en ebs.saludladera.gov.co') !== -1, p.textoAlerta());
+  check('con el botón para ir, como acción principal', Boolean(p.botonAlerta('enlace')) && p.botonAlerta('enlace').href === 'https://ebs.saludladera.gov.co/' &&
+    p.botonAlerta('enlace').classList.contains('btn--primary') && p.botonAlerta('cerrar').classList.contains('btn--ghost'));
+  p.cerrar();
+  p = await abrir({ pagina: 'aplicacion', ahora: despues, configuracion: ENCENDIDA, sincronia: { estado: 'pendiente', pendientes: 2, ajenas: 0, conOtraLlave: false } });
+  check('desde la fecha con fichas pendientes: primero sincronizar, sin botón para ir', p.botonAlerta('subir') !== null && p.botonAlerta('enlace') === null);
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: antes, configuracion: Object.assign({}, ENCENDIDA, { mostrar: false }) });
+  check('apagado: no hay alerta', p.alerta() === null);
+  p.cerrar();
+  p = await abrir({ url: NUEVA, pagina: 'aplicacion', ahora: despues, configuracion: ENCENDIDA });
+  check('en la dirección nueva no hay alerta', p.alerta() === null);
+  p.cerrar();
+  p = await abrir({ pagina: 'aplicacion', ahora: antes, configuracion: Object.assign({}, ENCENDIDA, { mensaje: '<img src=x onerror=alert(1)>' }) });
+  check('el mensaje propio va como texto también en la alerta', p.alerta().querySelector('img') === null && p.textoAlerta().indexOf('<img') !== -1);
   p.cerrar();
 
   console.log('\n=== Dirección nueva, sin señal y configuraciones raras ===');
