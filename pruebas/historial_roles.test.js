@@ -28,12 +28,16 @@ function check(nombre, cond, detalle) {
 
 const HOY = new Date().toISOString().split('T')[0];
 const COMPACTA = HOY.replace(/-/g, '');
+/* Ítem 13 de cada quien: el historial busca las fichas por él. */
+const DOC_PROFESIONAL = '1144000100';
+const DOC_AUXILIAR = '31000101';
 
 function fichaLocal(id, codigo, sincronizada) {
   return {
     id: id, codigoFicha: codigo, sincronizada: sincronizada, fechaRegistro: new Date().toISOString(),
     consentimiento: 'si', fechaDiligenciamiento: HOY, equipoSaludId: 'EBS12', territorio: 'T49', microterritorio: 'MT01',
-    hogaresEnVivienda: 1, familias: [], planCuidado: { pendiente: true, accionesRegistradas: 0, alertasSinConducta: 1 }
+    hogaresEnVivienda: 1, familias: [], planCuidado: { pendiente: true, accionesRegistradas: 0, alertasSinConducta: 1 },
+    responsableTipoId: 'CC', responsableNumeroId: DOC_PROFESIONAL
   };
 }
 
@@ -86,9 +90,9 @@ function montar() {
     peticiones.push({ ruta: ruta, metodo: (opciones && opciones.method) || 'GET', cuerpo: opciones && opciones.body });
     if (ruta.indexOf('/api/listar_fichas') === 0) {
       return responder(200, [
-        filaServidor(CODIGO_SUBIDA, 100),
-        filaServidor(CODIGO_AUXILIAR, 101),
-        filaServidor(CODIGO_AUTORIZADA, 101, { permisoPlan: true })
+        filaServidor(CODIGO_SUBIDA, 100, { responsableNumeroId: DOC_PROFESIONAL }),
+        filaServidor(CODIGO_AUXILIAR, 101, { responsableNumeroId: DOC_AUXILIAR }),
+        filaServidor(CODIGO_AUTORIZADA, 101, { permisoPlan: true, responsableNumeroId: DOC_AUXILIAR })
       ]);
     }
     if (ruta.indexOf('/api/ficha_completa?') === 0) {
@@ -153,6 +157,34 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
   check('Autoriza correcciones sobre las fichas de la base',
     Boolean(boton('autorizar', 'sub-1')) && Boolean(boton('autorizar', CODIGO_AUXILIAR)) && !boton('autorizar', 'loc-1'));
   check('No elimina fichas', !$('#historialTableBody [data-eliminar]'));
+
+  console.log('\n=== 3b. Buscar por documento del EBS ===');
+  const filas = () => Array.from(app.doc.querySelectorAll('#historialTableBody [data-ver]'))
+    .map((b) => b.dataset.ver).sort().join(',');
+  const documento = $('#filtroDocumento');
+  const escribirDocumento = (valor) => {
+    documento.value = valor;
+    documento.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  };
+  check('Sin documento se ven las cuatro fichas',
+    filas() === ['loc-1', 'sub-1', CODIGO_AUTORIZADA, CODIGO_AUXILIAR].sort().join(','), filas());
+  escribirDocumento(DOC_AUXILIAR);
+  check('Con el documento de la auxiliar, sólo las suyas (de la base)',
+    filas() === [CODIGO_AUTORIZADA, CODIGO_AUXILIAR].sort().join(','), filas());
+  check('  el conteo dice cuántas coinciden', /^2 de 4 fichas con estos filtros/.test($('#historialConteo').textContent),
+    $('#historialConteo').textContent);
+  check('  y «Filtros» cuenta uno puesto', $('#historialFiltrosActivos').hidden === false &&
+    $('#historialFiltrosActivos').textContent === '1');
+  escribirDocumento('1.144.000.100');
+  check('Con puntos, el de la profesional trae las suyas (del dispositivo)',
+    filas() === ['loc-1', 'sub-1'].sort().join(','), filas());
+  escribirDocumento('9999999');
+  check('Un documento sin fichas deja la lista vacía y lo dice',
+    filas() === '' && $('#historialEmptyState').hidden === false &&
+    /filtros seleccionados/.test($('#historialEmptyState').textContent));
+  $('#btnLimpiarFiltros').click();
+  check('«Limpiar filtros» borra el documento y vuelven todas',
+    documento.value === '' && filas().split(',').length === 4 && $('#historialFiltrosActivos').hidden === true);
 
   console.log('\n=== 4. Maestro ===');
   app.como('maestro');

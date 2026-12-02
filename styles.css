@@ -2922,6 +2922,9 @@ button.atencion__fila:focus-visible {
 }
 .historial-barra .filters-bar { margin-bottom: 0; }
 .historial-barra__selects { display: contents; }
+/* El documento cabe en diez cifras: el ancho que sobra es para el código de
+   la ficha, que es largo. */
+.filters-bar .historial-barra__documento { flex: 0 1 200px; min-width: 170px; }
 .historial-barra__filtros { display: none; }
 .historial-barra__conteo {
   margin: var(--s-2) 0 0;
@@ -3019,8 +3022,8 @@ button.atencion__fila:focus-visible {
 }
 
 @media (max-width: 720px) {
-  /* Celular: la búsqueda y el botón «Filtros» en un renglón; los dos
-     filtros se abren debajo al tocarlo, para no quitar media pantalla. */
+  /* Celular: la búsqueda y el botón «Filtros» en un renglón; el documento
+     y los dos filtros se abren debajo al tocarlo, para no quitar media pantalla. */
   .historial-barra .filters-bar { flex-wrap: nowrap; gap: var(--s-2); }
   .historial-barra .filters-bar input { min-width: 0; }
   .historial-barra__filtros {
@@ -3063,6 +3066,7 @@ button.atencion__fila:focus-visible {
     .historial-barra.is-filtros-abiertos .historial-barra__selects { grid-template-columns: 1fr; }
   }
   .historial-barra__selects select { min-width: 0; width: 100%; }
+  .historial-barra__selects .historial-barra__documento { grid-column: 1 / -1; min-width: 0; width: 100%; }
   .historial-barra__selects .btn { grid-column: 1 / -1; min-height: 42px; }
   .historial-barra__conteo { margin-top: 6px; font-size: var(--fs-micro); }
   .historial-arriba {

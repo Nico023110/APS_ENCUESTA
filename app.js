@@ -1929,7 +1929,7 @@ function inicializarNavegacion() {
      las fichas que contaba la fila. */
   document.querySelectorAll('[data-filtro-historial]').forEach(function (boton) {
     boton.addEventListener('click', function () {
-      ['filtroTexto', 'filtroIntegrantes', 'filtroPlanCuidado'].forEach(function (id) {
+      ['filtroTexto', 'filtroDocumento', 'filtroIntegrantes', 'filtroPlanCuidado'].forEach(function (id) {
         const campo = document.getElementById(id);
         if (campo) campo.value = '';
       });
@@ -2540,13 +2540,25 @@ let firmaFiltrosHistorial = null;
 const MESES_HISTORIAL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
   'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+/* El documento sin puntos, espacios ni guiones: «1.144.099.023» encuentra la
+   ficha de 1144099023. Los CE y PT llevan letras: se comparan sin mayúsculas. */
+function normalizarDocumentoBusqueda(valor) {
+  return String(valor || '').toLowerCase().replace(/[^0-9a-z]/g, '');
+}
+
 function obtenerEncuestasFiltradas() {
   const texto = document.getElementById('filtroTexto').value.trim().toLowerCase();
+  const documento = normalizarDocumentoBusqueda(valorFiltroHistorial('filtroDocumento'));
   const filtroIntegrantes = document.getElementById('filtroIntegrantes').value;
   const filtroPlan = document.getElementById('filtroPlanCuidado').value;
 
   return obtenerEncuestasParaMostrar().filter(function (encuesta) {
     const coincideTexto = !texto || String(encuesta.codigoFicha).toLowerCase().includes(texto);
+
+    /* Ítem 13: quién del EBS la diligenció. Una ficha sin el dato no
+       coincide con ningún documento. */
+    const coincideDocumento = !documento ||
+      normalizarDocumentoBusqueda(encuesta.responsableNumeroId).includes(documento);
 
     /* RN-051: declarados en el ítem 51 que no estaban en la visita. */
     const faltan = integrantesPendientesDe(encuesta);
@@ -2557,7 +2569,7 @@ function obtenerEncuestasFiltradas() {
     const coincidePlan = !filtroPlan ||
       (filtroPlan === 'pendiente' ? !!(plan && plan.pendiente) : !!(plan && plan.pendiente === false));
 
-    return coincideTexto && coincideIntegrantes && coincidePlan;
+    return coincideTexto && coincideDocumento && coincideIntegrantes && coincidePlan;
   });
 }
 
@@ -3081,10 +3093,12 @@ async function abrirAutorizacionDePlan(id) {
 
 function inicializarFiltrosHistorial() {
   document.getElementById('filtroTexto').addEventListener('input', renderizarHistorial);
+  document.getElementById('filtroDocumento').addEventListener('input', renderizarHistorial);
   document.getElementById('filtroIntegrantes').addEventListener('change', renderizarHistorial);
   document.getElementById('filtroPlanCuidado').addEventListener('change', renderizarHistorial);
   document.getElementById('btnLimpiarFiltros').addEventListener('click', function () {
     document.getElementById('filtroTexto').value = '';
+    document.getElementById('filtroDocumento').value = '';
     document.getElementById('filtroIntegrantes').value = '';
     document.getElementById('filtroPlanCuidado').value = '';
     renderizarHistorial();
@@ -3160,8 +3174,9 @@ function valorFiltroHistorial(id) {
 }
 
 function firmaDeFiltrosHistorial() {
-  return [valorFiltroHistorial('filtroTexto').toLowerCase(), valorFiltroHistorial('filtroIntegrantes'),
-    valorFiltroHistorial('filtroPlanCuidado')].join('|');
+  return [valorFiltroHistorial('filtroTexto').toLowerCase(),
+    normalizarDocumentoBusqueda(valorFiltroHistorial('filtroDocumento')),
+    valorFiltroHistorial('filtroIntegrantes'), valorFiltroHistorial('filtroPlanCuidado')].join('|');
 }
 
 /** El día de la caracterización (ítem 16) a medianoche local, o el de registro si no la tiene. */
@@ -3208,7 +3223,7 @@ function ordenarParaHistorial(encuestas) {
 function pintarConteoHistorial(coinciden, total, visibles) {
   const conteo = document.getElementById('historialConteo');
   if (conteo) {
-    const filtrando = firmaDeFiltrosHistorial() !== '||';
+    const filtrando = firmaDeFiltrosHistorial().replace(/\|/g, '') !== '';
     const fichas = function (n) { return n + (n === 1 ? ' ficha' : ' fichas'); };
     let texto = filtrando
       ? coinciden + ' de ' + fichas(total) + ' con estos filtros'
@@ -3217,7 +3232,7 @@ function pintarConteoHistorial(coinciden, total, visibles) {
     conteo.textContent = total === 0 ? '' : texto;
   }
   /* En el celular, el botón «Filtros» dice cuántos hay puestos. */
-  const activos = ['filtroIntegrantes', 'filtroPlanCuidado'].filter(function (id) {
+  const activos = ['filtroDocumento', 'filtroIntegrantes', 'filtroPlanCuidado'].filter(function (id) {
     return valorFiltroHistorial(id) !== '';
   }).length;
   const insignia = document.getElementById('historialFiltrosActivos');

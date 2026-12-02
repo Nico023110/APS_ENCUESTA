@@ -75,6 +75,7 @@ module.exports = async (req, res) => {
         eq.codigo                 AS equipo_codigo,
         f.responsable_id,
         r.nombre_completo         AS responsable_nombre,
+        r.numero_id               AS responsable_numero_id,
         h.codigo                  AS hogar_codigo,
         h.nuv,
         h.territorio_codigo       AS territorio,
@@ -138,6 +139,9 @@ module.exports = async (req, res) => {
         equipoSaludId: fila.equipo_codigo,
         responsableId: Number(fila.responsable_id),
         responsableNombre: fila.responsable_nombre,
+        /* Ítem 13: el documento de quien la diligenció. El historial busca por
+           él («Documento del EBS»); la ficha local lo trae con el mismo nombre. */
+        responsableNumeroId: fila.responsable_numero_id,
         /* Códigos que asigna el servidor (08_codigos_vivienda.sql). */
         idHogar: fila.hogar_codigo,
         nuv: fila.nuv === null ? null : 'NUV' + String(fila.nuv).padStart(4, '0'),
