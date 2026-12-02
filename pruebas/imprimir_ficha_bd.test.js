@@ -104,6 +104,12 @@ async function principal() {
     verificar('Planes de la vivienda, la familia y la persona, con sus seguimientos',
       e.planVivienda.acciones.length === 1 && e.familias[0].planFamilia.seguimientos.length === 1 &&
       e.familias[0].integrantes[0].planPersona.acciones.length === 2 && e.familias[0].integrantes[0].planPersona.seguimientos[0].seg1Estado === 'NC');
+    const consecutivo = (await cliente.query('SELECT consecutivo_sispro FROM aps.hogar WHERE codigo = $1', [e.idHogar])).rows[0].consecutivo_sispro;
+    const enElPlano = '76UZPE00676001T48MT01H' + String(consecutivo).padStart(4, '0');
+    verificar('El código del archivo plano: el de la vivienda (123) y el de cada familia (124)',
+      imp.codigosPlano.vivienda === enElPlano &&
+      imp.codigosPlano.familias.join(',') === [1, 2, 3].map(function (n) { return enElPlano + 'F000' + n; }).join(','),
+      JSON.stringify(imp.codigosPlano) + ' / ' + enElPlano);
     const incompleta = await pedir(sesion, { accion: 'imprimir', codigo: fichaIncompleta().codigoFicha });
     verificar('La incompleta llega con su estado y su motivo', incompleta.estado === 200 && incompleta.cuerpo.impresion.estado === 'incompleta_causa_externa' &&
       incompleta.cuerpo.encuesta.visitaIncompleta === true && /tuvo que salir/.test(incompleta.cuerpo.encuesta.motivoVisitaIncompleta));

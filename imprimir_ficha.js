@@ -207,6 +207,11 @@ var FICHA_IMPRESA = (function () {
     const campos = opciones.campos;
     const extra = opciones.impresion || {};
     const familias = Array.isArray(e.familias) ? e.familias : [];
+    /* Cómo va la ficha en el archivo plano (variables 123 y 124). Lo calcula
+       el servidor con la misma función del plano; la copia del equipo no lo
+       tiene. */
+    const planoDeLaFicha = extra.codigosPlano || {};
+    const codigoPlano = planoDeLaFicha.vivienda || null;
     const sinConsentimiento = e.consentimiento === 'no';
 
     const meta = opciones.impresion
@@ -334,6 +339,7 @@ var FICHA_IMPRESA = (function () {
         numero: f + 1,
         hogar: hogar,
         codigo: familia.idFamilia || null,
+        codigoPlano: (planoDeLaFicha.familias || [])[f] || null,
         cf: familia.codigoCf || null,
         alias: familia.aliasFamilia || null,
         tipo: t.valor('CAT_TIPO_FAMILIA', familia.tipoFamilia),
@@ -506,6 +512,9 @@ var FICHA_IMPRESA = (function () {
 
     const resumen = [
       respuesta('15', 'Código de la ficha', [e.codigoFicha || 'Sin código']),
+      respuesta('A2.123', 'Código con que se reporta en el archivo plano', [codigoPlano ||
+        (opciones.copia === 'sin_subir' ? 'Se asigna al subir la ficha'
+          : opciones.copia === 'sin_conexion' ? 'Se ve al imprimirla con conexión' : 'Sin código: falta UZPE, territorio o microterritorio')]),
       respuesta('16', 'Fecha de la visita', [fecha(e.fechaDiligenciamiento) || 'Sin fecha']),
       respuesta('', 'Código de la visita (CF)', [cfs.length > 0 ? cfs.join(', ') : 'Se asigna al subir la ficha']),
       respuesta('10', 'Equipo Básico de Salud', [e.equipoSaludId || 'Sin equipo']),
@@ -518,7 +527,7 @@ var FICHA_IMPRESA = (function () {
       respuesta('', 'Riesgo familiar', [riesgo ? riesgo.etiqueta : 'Sin calcular']),
       respuesta('', 'Estado', [estado])
     ];
-    [5, 3, 4, 3, 9, 6, 6, 5, 4, 3].forEach(function (ancho, i) { resumen[i].ancho = ancho; });
+    [6, 6, 4, 4, 4, 12, 6, 6, 5, 4, 3].forEach(function (ancho, i) { resumen[i].ancho = ancho; });
 
     const visitas = [{ numero: 1, fecha: fecha(e.fechaDiligenciamiento),
       responsable: extra.responsable || documentoDe(e.responsableTipoId, e.responsableNumeroId) || null,
@@ -529,6 +538,7 @@ var FICHA_IMPRESA = (function () {
 
     return {
       codigo: e.codigoFicha || '',
+      codigoPlano: codigoPlano,
       equipo: e.equipoSaludId || '',
       fechaVisita: fecha(e.fechaDiligenciamiento) || '',
       impresaPor: opciones.impresaPor || null,
@@ -672,7 +682,9 @@ var FICHA_IMPRESA = (function () {
         el('h1', 'imp-encabezado__titulo', 'Ficha de caracterización SI-APS'),
         el('p', 'imp-encabezado__instrumento', 'Formulario para identificación APS – Equipos Básicos de Salud')
       ]),
-      con(el('p', 'imp-encabezado__codigo'), [el('span', null, 'Ficha'), el('strong', null, modelo.codigo)])
+      con(el('p', 'imp-encabezado__codigo'), [el('span', null, 'Ficha'), el('strong', null, modelo.codigo),
+        modelo.codigoPlano ? el('span', 'imp-encabezado__plano', 'Archivo plano') : null,
+        modelo.codigoPlano ? el('strong', null, modelo.codigoPlano) : null])
     ]));
     con(cab, con(el('div', 'imp-resumen'), modelo.resumen.map(function (r) { return nodoRenglon(r); })));
     if (modelo.avisos.length > 0) {
@@ -718,6 +730,7 @@ var FICHA_IMPRESA = (function () {
       el('p', 'imp-cinta__datos', [familia.codigo, familia.cf, familia.tipo,
         familia.faltan > 0 ? familia.personas.length + ' de ' + familia.declarados + ' integrantes caracterizados'
           : cantidad(familia.personas.length, 'integrante', 'integrantes')].filter(function (v) { return !vacia(v); }).join(' · ')),
+      familia.codigoPlano ? el('p', 'imp-cinta__datos', 'En el archivo plano: ' + familia.codigoPlano) : null,
       familia.antecedentes.length > 0
         ? el('p', 'imp-cinta__datos', 'Ya caracterizada antes: ' + familia.antecedentes.join('; ') + '.') : null
     ]);

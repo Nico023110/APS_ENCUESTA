@@ -50,7 +50,9 @@ function armar(encuesta, extra) {
 }
 const IMPRESION = {
   estado: 'cerrada', personasPorHabitacion: 2.67, hacinamiento: true, responsable: 'Enfermera de Prueba', visitas: [],
-  antecedentes: {}, acciones: { 'NC-AMB-07': 'Visita de seguimiento', '890201': 'CONSULTA DE PRIMERA VEZ' }
+  antecedentes: {}, acciones: { 'NC-AMB-07': 'Visita de seguimiento', '890201': 'CONSULTA DE PRIMERA VEZ' },
+  codigosPlano: require(path.join(RAIZ, 'api', '_reporte_sispro.js')).identificadoresSispro(fichaCompleta(),
+    { consecutivoVivienda: 45, familias: [{ consecutivo: 1 }, { consecutivo: 2 }, { consecutivo: 3 }] }, {})
 };
 const deSubs = function (subs) { return subs.reduce(function (t, s) { return t.concat(s.respuestas); }, []); };
 const buscar = function (subs, item) { return deSubs(subs).find(function (r) { return r.item === item; }); };
@@ -128,6 +130,11 @@ verificar('Encabezado: código, fecha, equipo, responsable con nombre y document
 verificar('Las alertas con prioridad, plazo, a quién y si ya tienen conducta',
   m.alertas.length > 10 && m.alertas[0].prioridad === 'inmediata' && m.alertas[0].plazo === '2 días' &&
   m.alertas.every(function (a) { return a.quien && typeof a.conConducta === 'boolean'; }) && m.riesgo.etiqueta === 'Riesgo alto');
+verificar('Al lado del código de la ficha, el del archivo plano (A2.123); y el de cada familia (124)',
+  m.resumen[0].map(function (c) { return c.item; }).join(',') === '15,A2.123' &&
+  m.resumen[0][1].valores[0] === '76UZPE00676001T48MT01H0045' && m.codigoPlano === '76UZPE00676001T48MT01H0045' &&
+  m.familias.map(function (f) { return f.codigoPlano; }).join(',') === ['F0001', 'F0002', 'F0003'].map(function (x) { return '76UZPE00676001T48MT01H0045' + x; }).join(','),
+  JSON.stringify(m.resumen[0]));
 const planAna = m.planesPersona[0];
 verificar('Plan de la persona: números 135, 136a y 136b, acción con su nombre, derivación con destino y cita',
   planAna.numeros.accion.join(',') === '135,136a,136b' && planAna.acciones[0].nombre === 'CONSULTA DE PRIMERA VEZ' &&
@@ -139,7 +146,8 @@ verificar('Quien no tiene plan no aparece con una tabla vacía', m.planesPersona
 
 m = armar(completa, { copia: 'sin_subir' });
 verificar('Sin subir: lo dice, y no inventa los códigos que pone la base',
-  /todavía no está en la base/.test(m.avisos[0]) && /Se asigna al subir/.test(JSON.stringify(m.resumen)) && /sólo en este equipo/.test(JSON.stringify(m.resumen)));
+  /todavía no está en la base/.test(m.avisos[0]) && /Se asigna al subir/.test(JSON.stringify(m.resumen)) && /sólo en este equipo/.test(JSON.stringify(m.resumen)) &&
+  m.codigoPlano === null && m.resumen[0][1].valores[0] === 'Se asigna al subir la ficha');
 m = armar(completa, { copia: 'sin_conexion' });
 verificar('Sin conexión: lo dice', /sin conexión/.test(m.avisos[0]));
 
@@ -387,13 +395,19 @@ function cargarEndpoint(opciones) {
     if (/FROM aps\.funcionario/.test(sql)) return { rows: [{ nombre_completo: 'Responsable de Prueba' }] };
     if (/aps\.visita_ficha/.test(sql)) return { rows: [{ numero: 2, fecha: '2026-11-24', integrantes: 1, nombre_completo: 'Otra Persona' }] };
     if (/familia_antecedente/.test(sql)) return { rows: [{ codigo: 'F1', origen: 'app', referencia: 'X', fecha: '2026-10-01', ebs: 'EBS1' }] };
+    if (/FROM cat\.parametro/.test(sql)) return { rows: [{ valor: '006' }] };
     throw new Error('consulta inesperada: ' + sql);
   } };
   poner(rutas[0], { obtenerPool: function () { return pool; }, aLaVez: function (p, tareas) { return Promise.all(tareas.map(function (t) { return t(); })); } });
   poner(rutas[1], { requerirSesion: async function () { return opciones.usuario; } });
   poner(rutas[2], {
     leerFichaCompleta: async function () { registro.lecturas++; return { codigoFicha: 'C' }; },
-    leerFichasCompletas: async function () { registro.lecturas++; return [{ encuesta: { codigoFicha: 'C' }, meta: { estado: 'cerrada', personasPorHabitacion: 2, hacinamiento: false } }]; },
+    leerFichasCompletas: async function () {
+      registro.lecturas++;
+      return [{ encuesta: { codigoFicha: 'C', departamentoCodigo: '76', municipioCodigo: '76001', territorio: 'T48', microterritorio: 'MT01',
+        familias: [{}, {}] }, meta: { estado: 'cerrada', personasPorHabitacion: 2, hacinamiento: false, consecutivoVivienda: 7,
+        familias: [{ consecutivo: 1 }, { consecutivo: 2 }] } }];
+    },
     nombresDeAcciones: async function () { return { '890201': 'CONSULTA' }; }
   });
   delete require.cache[rutas[3]];
@@ -428,6 +442,10 @@ async function servidor() {
   verificar('  con lo que la hoja necesita: responsable, visitas, antecedentes y nombres de las acciones',
     r.cuerpo.impresion.responsable === 'Responsable de Prueba' && r.cuerpo.impresion.visitas[0].numero === 2 &&
     r.cuerpo.impresion.antecedentes.F1.length === 1 && r.cuerpo.impresion.acciones['890201'] === 'CONSULTA' && r.cuerpo.impresion.estado === 'cerrada');
+  verificar('  y el código del plano, con la subregión de respaldo cuando la ficha no trae UZPE',
+    r.cuerpo.impresion.codigosPlano.vivienda === '76UZPE00676001T48MT01H0007' &&
+    r.cuerpo.impresion.codigosPlano.familias.join(',') === '76UZPE00676001T48MT01H0007F0001,76UZPE00676001T48MT01H0007F0002',
+    JSON.stringify(r.cuerpo.impresion.codigosPlano));
   verificar('  y queda en la auditoría como impresión: la ficha, quién y el grupo',
     r.accesos.length === 1 && r.accesos[0].join(',') === '77,100,impresion', JSON.stringify(r.accesos));
 

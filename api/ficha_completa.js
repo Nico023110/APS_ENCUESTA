@@ -45,6 +45,7 @@
 const { obtenerPool, aLaVez } = require('./_db');
 const { requerirSesion } = require('./_auth');
 const { leerFichaCompleta, leerFichasCompletas, nombresDeAcciones } = require('./_ficha_completa');
+const { identificadoresSispro } = require('./_reporte_sispro');
 const roles = require('../roles.js');
 
 const LARGO_MINIMO_MOTIVO = 10;
@@ -154,7 +155,8 @@ async function imprimir(req, res, usuario) {
       'la diligenció otra persona de su equipo.');
     if (!acceso) return undefined;
 
-    const [leidas, responsables, visitas, antecedentes] = await aLaVez(pool, [
+    /* El quinto es el registro de la auditoría: no trae nada que usar. */
+    const [leidas, responsables, visitas, antecedentes, , subregion] = await aLaVez(pool, [
       function () { return leerFichasCompletas(pool, [fila.id]); },
       function () { return pool.query('SELECT nombre_completo FROM aps.funcionario WHERE id = $1', [fila.responsable_id]); },
       /* Las visitas después de la primera, que es la ficha misma (RN-051). */
@@ -179,7 +181,9 @@ async function imprimir(req, res, usuario) {
         `, [fila.id]);
       },
       /* Sin registro no hay impresión: si la auditoría falla, no se entrega. */
-      function () { return registrarAcceso(pool, fila, usuario, 'impresion'); }
+      function () { return registrarAcceso(pool, fila, usuario, 'impresion'); },
+      /* La subregión de respaldo del plano, para la ficha sin UZPE. */
+      function () { return pool.query("SELECT valor FROM cat.parametro WHERE clave = 'subregion_sispro'"); }
     ]);
 
     const leida = leidas[0];
@@ -202,7 +206,12 @@ async function imprimir(req, res, usuario) {
           return { numero: Number(v.numero), fecha: v.fecha, integrantes: Number(v.integrantes) || 0, responsable: v.nombre_completo };
         }),
         antecedentes: porFamilia,
-        acciones: await nombresDeAcciones(pool, [leida])
+        acciones: await nombresDeAcciones(pool, [leida]),
+        /* Cómo va esta ficha en el archivo plano (RN-227): la vivienda
+           (variable 123) y cada familia (124), en el orden de las familias. */
+        codigosPlano: identificadoresSispro(leida.encuesta, leida.meta, {
+          subregion: subregion.rows[0] && /^\d{3}$/.test(String(subregion.rows[0].valor)) ? String(subregion.rows[0].valor) : null
+        })
       }
     });
   } catch (error) {

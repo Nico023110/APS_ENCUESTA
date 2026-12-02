@@ -246,6 +246,26 @@ function relleno(numero, cifras) {
   return numero === null || numero === undefined ? null : String(numero).padStart(cifras, '0');
 }
 
+/* Los identificadores con que la ficha va en el plano: el de la vivienda
+   (variable 123 del tipo 2) y el de cada familia (124, y 117 del tipo 3).
+   Los usa también la ficha impresa (RN-232), para que digan lo mismo.
+   null mientras la base no le haya dado consecutivo a la vivienda. */
+function identificadoresSispro(encuesta, meta, parametros) {
+  const e = encuesta || {};
+  const datos = meta || {};
+  const consecutivoVivienda = relleno(datos.consecutivoVivienda, 4);
+  const partesVivienda = [e.departamentoCodigo, subregionDe(e, parametros), e.municipioCodigo,
+    territorioSispro(e.territorio), e.microterritorio];
+  const vivienda = consecutivoVivienda === null || partesVivienda.some(vacio)
+    ? null
+    : partesVivienda.join('') + 'H' + consecutivoVivienda;
+  const familias = (e.familias || []).map(function (familia, indice) {
+    const consecutivoFamilia = relleno(((datos.familias || [])[indice] || {}).consecutivo, 4);
+    return vivienda === null || consecutivoFamilia === null ? null : vivienda + 'F' + consecutivoFamilia;
+  });
+  return { vivienda: vivienda, familias: familias };
+}
+
 /* ---------------------------------------------------------
    3. Variables de los ítems del instrumento
    ---------------------------------------------------------
@@ -713,17 +733,11 @@ function construirReporte(opciones) {
     const meta = leida.meta || {};
     const fechaFicha = encuesta.fechaDiligenciamiento;
 
-    const consecutivoVivienda = relleno(meta.consecutivoVivienda, 4);
-    const partesVivienda = [encuesta.departamentoCodigo, subregionDe(encuesta, parametros), encuesta.municipioCodigo,
-      territorioSispro(encuesta.territorio), encuesta.microterritorio];
-    const idVivienda = consecutivoVivienda === null || partesVivienda.some(vacio)
-      ? null
-      : partesVivienda.join('') + 'H' + consecutivoVivienda;
+    const identificadores = identificadoresSispro(encuesta, meta, parametros);
+    const idVivienda = identificadores.vivienda;
 
     (encuesta.familias || []).forEach(function (familia, indice) {
-      const metaFamilia = (meta.familias || [])[indice] || {};
-      const consecutivoFamilia = relleno(metaFamilia.consecutivo, 4);
-      const idFamilia = idVivienda === null || consecutivoFamilia === null ? null : idVivienda + 'F' + consecutivoFamilia;
+      const idFamilia = identificadores.familias[indice];
 
       tipo2.push(armarRegistro(2, DICCIONARIO.TIPO_2, def.tipo2, {
         encuesta: encuesta, familia: familia, meta: meta, parametros: parametros,
@@ -777,6 +791,7 @@ module.exports = {
   nombreDeArchivo,
   territorioSispro,
   subregionDe,
+  identificadoresSispro,
   textoPlano,
   formatear,
   coordenada,

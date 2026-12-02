@@ -115,7 +115,9 @@ html.pantalla-bloqueada .impresion { display: none; }
 
 .imp-encabezado__codigo { flex: none; text-align: right; }
 .imp-encabezado__codigo span { display: block; font-size: 11px; color: var(--ink-500); }
-.imp-encabezado__codigo strong { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+.imp-encabezado__codigo strong { display: block; font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+/* Debajo del código interno, el que se reporta en el archivo plano. */
+.imp-encabezado__codigo .imp-encabezado__plano { margin-top: 3px; }
 
 .imp-resumen { margin-top: 12px; }
 
