@@ -1,5 +1,5 @@
 /* =========================================================================
-   Encuesta_APS — Aviso de mudanza a la dirección nueva
+   Encuesta_APS — Aviso de migración al servidor institucional
    -------------------------------------------------------------------------
    La aplicación pasa de Vercel (aps-encuesta.vercel.app) al servidor de la
    E.S.E. (ebs.saludladera.gov.co). Lo que cada teléfono guarda —fichas sin
@@ -9,22 +9,31 @@
    que se mudó.
 
    SE ENCIENDE EDITANDO mudanza.json (al lado de index.html) Y SUBIÉNDOLO
-     activa          false: no se muestra nada en ninguna parte (así se sube).
+     mostrar         true lo enciende; false lo apaga en todas partes.
+     activa          se deja en false. Era el interruptor de la primera versión
+                     de este archivo, que decía la dirección nueva desde el
+                     primer aviso. Un teléfono que todavía no aplicó la
+                     actualización sigue con esa versión y así no la muestra.
      nuevaDireccion  https://… de la dirección nueva.
      corte           desde ese instante aquí ya no se empiezan fichas nuevas.
      apertura        desde ese instante se invita a ir a la dirección nueva
-                     (si se deja vacía, es la misma hora del corte).
-     mensaje         si no está vacío, reemplaza el texto del aviso previo.
+                     (vacía o igual al corte: a la misma hora del corte).
+     mensaje         si no está vacío, reemplaza el texto de la franja previa.
 
    LO QUE HACE, POR FASE (sólo en la dirección vieja)
-     aviso    (activa, antes del corte) un aviso arriba en el acceso, en la
-              aplicación y en Instalar: la fecha, la dirección nueva y que
-              suban todo antes. Se puede cerrar; vuelve a salir al abrir.
-     cerrada  (del corte a la apertura) no deja empezar fichas nuevas; sí
-              terminar la que está en pantalla y subir lo pendiente. Dice
-              qué falta subir y cuándo abre la dirección nueva.
-     mudada   (desde la apertura) lo mismo, y cuando ya no queda nada suyo
-              por subir, el enlace a la dirección nueva y los pasos.
+     aviso    (antes del corte) una franja delgada arriba en el acceso, en la
+              aplicación y en Instalar: la fecha de la migración al servidor
+              institucional y que todas las fichas deben estar sincronizadas.
+              No dice la dirección nueva, no tiene botones y no se cierra: es
+              pequeña para poder quedarse días sin estorbar. En la aplicación
+              añade cuántas le faltan por sincronizar, si le falta alguna.
+     cerrada  (del corte a la apertura; sólo existe si se deja un margen entre
+              las dos) no deja empezar fichas nuevas; sí terminar la que está
+              en pantalla y subir lo pendiente. Dice cuándo abre la nueva.
+     mudada   (desde la apertura) que esta ya no es la dirección de la
+              aplicación y cuál es la nueva. Aquí ya no se empiezan fichas. A
+              quien le falta subir algo se lo dice primero, con «Sincronizar
+              ahora»; el botón para ir a la nueva sale cuando ya no le queda nada.
 
    En la dirección nueva no se muestra nunca: este archivo compara el origen,
    y el servidor propio ni siquiera entrega mudanza.json (sólo sirve lo que
@@ -41,10 +50,10 @@
 
   const RUTA = '/mudanza.json';
   const CLAVE_CONFIGURACION = 'aps_mudanza';
-  const CLAVE_AVISO_CERRADO = 'aps_mudanza_aviso_cerrado';
   const CADA_MINUTO_MS = 60 * 1000;
   const ENTRE_CONSULTAS_MS = 5 * 60 * 1000;
   const ZONA = 'America/Bogota';
+  const SERVIDOR = 'servidor institucional';
 
   let configuracion = normalizar(leerGuardada());
   let estadoSincronia = null;
@@ -72,7 +81,7 @@
   /* Sólo una configuración completa y con https enciende algo. Cualquier otra
      cosa —un archivo a medio editar, una dirección http— es «apagada». */
   function normalizar(cruda) {
-    if (!cruda || cruda.activa !== true) return null;
+    if (!cruda || cruda.mostrar !== true) return null;
     let nueva;
     try { nueva = new URL(String(cruda.nuevaDireccion)); } catch (error) { return null; }
     if (nueva.protocol !== 'https:') return null;
@@ -123,7 +132,8 @@
     return f === 'cerrada' || f === 'mudada';
   }
 
-  /* «el viernes 27 de noviembre a las 4:00 p. m.», en la hora de Colombia. */
+  /* «el sábado 5 de diciembre a las 12 del mediodía», «el viernes 27 de
+     noviembre a las 4:00 p. m.», en la hora de Colombia. */
   function cuando(instante) {
     const partes = {};
     new Intl.DateTimeFormat('es-CO', {
@@ -131,76 +141,91 @@
       hour: 'numeric', minute: '2-digit', hour12: true
     }).formatToParts(new Date(instante)).forEach(function (parte) { partes[parte.type] = parte.value; });
     const periodo = String(partes.dayPeriod || '').replace(/\s+/g, ' ').trim();
-    const hora = partes.hour + ':' + partes.minute + (periodo ? ' ' + periodo : '');
+    const mediodia = partes.hour === '12' && partes.minute === '00' && /^p/i.test(periodo);
+    const hora = mediodia ? '12 del mediodía' : partes.hour + ':' + partes.minute + (periodo ? ' ' + periodo : '');
     return 'el ' + partes.weekday + ' ' + partes.day + ' de ' + partes.month +
       (partes.hour === '1' ? ' a la ' : ' a las ') + hora;
   }
 
   function cantidad(n, uno, varios) { return n === 1 ? '1 ' + uno : n + ' ' + varios; }
 
+  function sinSubirAntesDeEntrar() {
+    return window.PWA && typeof window.PWA.fichasSinSubir === 'function' ? Number(window.PWA.fichasSinSubir()) || 0 : 0;
+  }
+
+  /* Antes del corte: la franja. Sin la dirección nueva. */
+  function franja(pagina) {
+    const c = configuracion;
+    const salida = {
+      tono: 'aviso',
+      destacado: c.mensaje ? '' : 'La aplicación se migrará al ' + SERVIDOR + ' ' + cuando(c.corte) + '.',
+      textos: [c.mensaje || 'Antes de esa hora, todas las fichas deben estar sincronizadas.'],
+      pendientes: [],
+      acciones: []
+    };
+    if (pagina === 'aplicacion' && estadoSincronia && estadoSincronia.pendientes > 0) {
+      const n = estadoSincronia.pendientes;
+      salida.pendientes.push(n === 1 ? 'Le falta 1 por sincronizar.' : 'Le faltan ' + n + ' por sincronizar.');
+    } else if (pagina === 'acceso') {
+      const n = sinSubirAntesDeEntrar();
+      if (n > 0) salida.pendientes.push('En este equipo hay ' + cantidad(n, 'ficha sin sincronizar.', 'fichas sin sincronizar.'));
+    }
+    return salida;
+  }
+
   /* Qué decir en esta página ahora. Devuelve null si no hay nada que decir. */
   function contenido(pagina) {
     const f = fase();
     if (f === 'ninguna') return null;
+    if (f === 'aviso') return franja(pagina);
+
     const c = configuracion;
-
-    if (f === 'aviso') {
-      if (avisoCerrado()) return null;
-      return {
-        tono: 'aviso',
-        titulo: 'La aplicación cambia de dirección',
-        textos: [c.mensaje || ('Desde ' + cuando(c.corte) + ' se usará en ' + c.host +
-          ', con el mismo usuario y contraseña. Antes de esa hora termine sus borradores y suba todas ' +
-          'sus fichas: lo que quede en este equipo no pasa solo a la dirección nueva.')],
-        acciones: [{ tipo: 'cerrar', texto: 'Entendido' }]
-      };
-    }
-
     const mudada = f === 'mudada';
     const salida = {
       tono: 'fuerte',
-      titulo: mudada ? 'La aplicación se mudó a ' + c.host : 'La aplicación se está mudando',
+      titulo: mudada ? 'Esta ya no es la dirección de la aplicación' : 'La aplicación se está migrando al ' + SERVIDOR,
       textos: [],
       pendientes: [],
-      pasos: [],
       acciones: []
     };
-    const abre = mudada ? '' : 'Desde ' + cuando(c.apertura) + ' se usará en ' + c.host + ', con el mismo usuario y contraseña. ';
+    const dondeSeUsa = (mudada ? 'Ahora se usa en ' + c.host : 'Desde ' + cuando(c.apertura) + ' se usará en ' + c.host) +
+      ', el ' + SERVIDOR + ', con el mismo usuario y contraseña.';
 
     if (pagina === 'instalar') {
-      salida.titulo = mudada ? 'No instale esta: la aplicación se mudó' : 'La aplicación se está mudando';
-      salida.textos.push(mudada
-        ? 'Instálela desde ' + c.host + '. Si ya tiene esta instalada, suba primero todas sus fichas y después desinstálela.'
-        : abre + 'Desde esa hora se instala allá.');
-      if (mudada) salida.acciones.push({ tipo: 'enlace', texto: 'Instalar desde ' + c.host, ruta: '/instalar' });
+      if (mudada) {
+        salida.titulo = 'No instale esta: la aplicación ya no está aquí';
+        salida.textos.push('Instálela desde ' + c.host + '. Si ya tiene esta instalada, sincronice primero todas sus fichas y después desinstálela.');
+        salida.acciones.push({ tipo: 'enlace', texto: 'Instalar desde ' + c.host, ruta: '/instalar' });
+      } else {
+        salida.textos.push(dondeSeUsa + ' Desde esa hora se instala allá.');
+      }
       return salida;
     }
 
     if (pagina === 'acceso') {
-      salida.textos.push(mudada
-        ? 'Entre en ' + c.host + ' con el mismo usuario y contraseña. Aquí ya no se hacen fichas nuevas.'
-        : abre + 'Aquí ya no se hacen fichas nuevas.');
-      const sinSubir = window.PWA && typeof window.PWA.fichasSinSubir === 'function' ? window.PWA.fichasSinSubir() : 0;
-      if (sinSubir > 0) {
-        salida.pendientes.push('En este equipo hay ' + cantidad(sinSubir, 'ficha sin subir', 'fichas sin subir') +
-          ': quien la capturó debe entrar aquí y subirla antes de cambiar.');
+      salida.textos.push(dondeSeUsa);
+      const n = sinSubirAntesDeEntrar();
+      if (n > 0) {
+        salida.pendientes.push('En este equipo hay ' + cantidad(n, 'ficha sin sincronizar', 'fichas sin sincronizar') +
+          ': quien la capturó debe entrar aquí y sincronizarla antes de cambiar.');
       }
       if (mudada) salida.acciones.push({ tipo: 'enlace', texto: 'Ir a ' + c.host, ruta: '/' });
       return salida;
     }
 
     /* La aplicación: depende de lo que haya en este equipo. */
+    salida.textos.push(dondeSeUsa);
     const s = estadoSincronia;
     if (!s) {
-      salida.textos.push(abre + 'Revisando lo que hay en este equipo…');
+      salida.textos.push('Revisando lo que hay en este equipo…');
       return salida;
     }
     if (s.pendientes > 0) {
-      salida.pendientes.push('Antes de cambiar, suba ' + (s.pendientes === 1 ? 'su ficha' : 'sus ' + s.pendientes + ' fichas') +
+      salida.pendientes.push('Antes de cambiarse, sincronice ' + (s.pendientes === 1 ? 'su ficha' : 'sus ' + s.pendientes + ' fichas') +
         ': sólo está' + (s.pendientes === 1 ? '' : 'n') + ' en este equipo.');
       salida.acciones.push({
         tipo: 'subir',
-        texto: s.estado === 'subiendo' ? 'Subiendo…' : s.estado === 'sin-red' ? 'Esperando señal' : 'Subir ahora',
+        texto: s.estado === 'subiendo' ? 'Sincronizando…' : s.estado === 'sin-red' ? 'Esperando señal' : 'Sincronizar ahora',
         deshabilitado: s.estado === 'subiendo' || s.estado === 'sin-red'
       });
     }
@@ -208,34 +233,17 @@
       salida.pendientes.push('Falta abrir lo que guardó con su contraseña anterior: en Inicio, «Abrir».');
     }
     if (s.ajenas > 0) {
-      salida.pendientes.push('En este equipo también hay fichas de otras personas sin subir: cada una debe entrar aquí ' +
-        'con su usuario y subirlas.');
+      salida.pendientes.push('En este equipo también hay fichas de otras personas sin sincronizar: cada una debe entrar aquí ' +
+        'con su usuario y sincronizarlas.');
     }
     const todoArriba = s.pendientes === 0 && !s.conOtraLlave;
-    if (todoArriba && mudada) {
-      salida.textos.push('Todo lo suyo está en la base. Desde ahora trabaje en ' + c.host + ', con el mismo usuario y contraseña.');
-      salida.pasos = [
-        'Abra la dirección nueva con señal y entre.',
-        'Instálela desde allá (página Instalar).',
-        'Cuando diga que quedó lista para trabajar sin señal, desinstale esta.'
-      ];
+    if (mudada && todoArriba) {
+      salida.textos.push('Si la tenía instalada, instálela de nuevo desde allá.');
       salida.acciones.push({ tipo: 'enlace', texto: 'Ir a ' + c.host, ruta: '/' });
-    } else if (todoArriba) {
-      salida.textos.push(abre + 'Todo lo suyo ya está en la base.');
     } else if (!mudada) {
-      salida.textos.unshift(abre);
+      salida.textos.push('Aquí ya no se pueden empezar fichas nuevas.');
     }
-    salida.textos.push('Aquí ya no se pueden empezar fichas nuevas.');
     return salida;
-  }
-
-  function avisoCerrado() {
-    try { return window.sessionStorage.getItem(CLAVE_AVISO_CERRADO) === String(configuracion.corte); } catch (error) { return false; }
-  }
-
-  function cerrarAviso() {
-    try { window.sessionStorage.setItem(CLAVE_AVISO_CERRADO, String(configuracion.corte)); } catch (error) { /* se cierra sólo en pantalla */ }
-    pintar();
   }
 
   /* ---------------------------------------------------------
@@ -267,26 +275,45 @@
     return nodo;
   }
 
-  function construir(datos) {
-    const caja = elemento('section', 'mudanza mudanza--' + datos.tono);
+  function icono(nombre) {
+    const nodo = elemento('i', 'ph ' + nombre + ' mudanza__icono');
+    nodo.setAttribute('aria-hidden', 'true');
+    return nodo;
+  }
+
+  /* La franja: un icono y un párrafo. Todo va como texto, nunca como HTML. */
+  function construirFranja(datos) {
+    const caja = elemento('section', 'mudanza mudanza--aviso');
     caja.id = 'mudanza';
-    caja.setAttribute('role', datos.tono === 'fuerte' ? 'alert' : 'status');
+    caja.setAttribute('role', 'status');
+    caja.setAttribute('aria-label', 'Migración de la aplicación');
+    caja.appendChild(icono('ph-megaphone'));
+    const parrafo = elemento('p', 'mudanza__texto');
+    if (datos.destacado) parrafo.appendChild(elemento('strong', '', datos.destacado));
+    datos.textos.concat(datos.pendientes).forEach(function (t, i) {
+      if (parrafo.childNodes.length) parrafo.appendChild(document.createTextNode(' '));
+      if (i < datos.textos.length) parrafo.appendChild(document.createTextNode(t));
+      else parrafo.appendChild(elemento('span', 'mudanza__falta', t));
+    });
+    caja.appendChild(parrafo);
+    return caja;
+  }
+
+  function construir(datos) {
+    if (datos.tono === 'aviso') return construirFranja(datos);
+
+    const caja = elemento('section', 'mudanza mudanza--fuerte');
+    caja.id = 'mudanza';
+    caja.setAttribute('role', 'alert');
     caja.setAttribute('aria-label', 'Cambio de dirección de la aplicación');
 
     const titulo = elemento('h2', 'mudanza__titulo');
-    const icono = elemento('i', 'ph ' + (datos.tono === 'fuerte' ? 'ph-truck' : 'ph-megaphone'));
-    icono.setAttribute('aria-hidden', 'true');
-    titulo.appendChild(icono);
+    titulo.appendChild(icono('ph-arrow-square-out'));
     titulo.appendChild(document.createTextNode(datos.titulo));
     caja.appendChild(titulo);
 
     datos.textos.filter(Boolean).forEach(function (t) { caja.appendChild(elemento('p', 'mudanza__texto', t.trim())); });
-    (datos.pendientes || []).forEach(function (t) { caja.appendChild(elemento('p', 'mudanza__pendiente', t)); });
-    if (datos.pasos && datos.pasos.length) {
-      const lista = elemento('ol', 'mudanza__pasos');
-      datos.pasos.forEach(function (t) { lista.appendChild(elemento('li', '', t)); });
-      caja.appendChild(lista);
-    }
+    datos.pendientes.forEach(function (t) { caja.appendChild(elemento('p', 'mudanza__pendiente', t)); });
 
     if (datos.acciones.length) {
       const acciones = elemento('div', 'mudanza__acciones');
@@ -298,10 +325,10 @@
           nodo.rel = 'noopener';
           nodo.target = '_blank';
         } else {
-          nodo = elemento('button', 'mudanza__boton' + (accion.tipo === 'cerrar' ? ' mudanza__boton--suave' : ''), accion.texto);
+          nodo = elemento('button', 'mudanza__boton', accion.texto);
           nodo.type = 'button';
           nodo.disabled = Boolean(accion.deshabilitado);
-          nodo.addEventListener('click', accion.tipo === 'cerrar' ? cerrarAviso : subirAhora);
+          nodo.addEventListener('click', subirAhora);
         }
         nodo.dataset.accion = accion.tipo;
         acciones.appendChild(nodo);

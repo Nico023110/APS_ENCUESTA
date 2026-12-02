@@ -5,37 +5,37 @@ las imágenes (node entregables/mudanza/generar_instructivo.js).
 
 
 1) AVISO PREVIO — el día que se enciende el aviso
-   Con la imagen instructivo_1_antes.png
+   Sin imagen: instructivo_1_antes.png trae el link nuevo, que todavía no se
+   comparte.
 --------------------------------------------------------------------------
 
-📢 *Encuesta APS cambia de dirección*
+📢 *Encuesta APS se migra al servidor institucional*
 
-Desde el *viernes 27 de noviembre a las 4:00 p. m.* la aplicación se usa en:
-👉 *https://ebs.saludladera.gov.co*
-
+El *sábado 5 de diciembre a las 12 del mediodía* la aplicación pasa al
+servidor institucional de la E.S.E. El link nuevo se comparte ese día.
 Es el *mismo usuario y la misma contraseña*.
 
 Antes de esa hora:
 1. Termine sus borradores.
 2. Abra la app con señal y toque *Sincronizar ahora* hasta que diga *Todo está en la base*.
-3. Si comparte el teléfono, cada persona entra y sube lo suyo.
+3. Si comparte el teléfono, cada persona entra y sincroniza lo suyo.
 
-⚠️ Lo que quede sin subir en el teléfono *no pasa solo* a la dirección nueva.
+⚠️ Lo que quede sin sincronizar en el teléfono *no pasa solo* al servidor nuevo.
 
 Por favor compartan este mensaje con todo su equipo.
 
 
-2) RECORDATORIO — el día antes del corte
+2) RECORDATORIO — viernes 4 de diciembre
 --------------------------------------------------------------------------
 
-⏰ *Recordatorio: mañana viernes a las 4:00 p. m.* Encuesta APS cambia a
-*https://ebs.saludladera.gov.co*
+⏰ *Recordatorio: mañana sábado a las 12 del mediodía* Encuesta APS se migra
+al servidor institucional.
 
 Hoy mismo: termine sus borradores y sincronice hasta ver *Todo está en la base*.
-Desde mañana a las 4:00 p. m. la dirección vieja ya no deja empezar fichas nuevas.
+Desde mañana a las 12 del mediodía la dirección actual ya no deja empezar fichas nuevas.
 
 
-3) APERTURA — sábado 28 de noviembre, temprano
+3) APERTURA — sábado 5 de diciembre, 12 del mediodía
    Con la imagen instructivo_2_ya.png
 --------------------------------------------------------------------------
 

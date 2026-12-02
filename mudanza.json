@@ -1,8 +1,10 @@
 {
-  "_como_se_usa": "Aviso de mudanza (mudanza.js). Con activa en false no se muestra nada. Para encenderlo: activa en true, revisar corte y apertura (hora de Colombia, -05:00) y subir a main. mensaje vacio = texto automatico con la fecha del corte. Solo se ve en la direccion vieja (Vercel); en la nueva nunca.",
+  "_como_se_usa": "Aviso de migracion (mudanza.js). mostrar en true lo enciende y en false lo apaga. Antes de la fecha del corte sale una franja delgada que no se cierra: la fecha y que todas las fichas deben estar sincronizadas, sin la direccion nueva. Desde el corte (o desde la apertura, si se deja una hora distinta) dice que esta ya no es la direccion y da la nueva. Hora de Colombia, -05:00. mensaje vacio = texto automatico. Solo se ve en la direccion vieja (Vercel); en la nueva nunca.",
+  "_activa": "No cambiar: activa queda en false para que los telefonos que aun tienen la version anterior del aviso no muestren la direccion nueva antes de tiempo.",
   "activa": false,
+  "mostrar": true,
   "nuevaDireccion": "https://ebs.saludladera.gov.co",
-  "corte": "2026-11-27T16:00:00-05:00",
-  "apertura": "2026-11-28T06:00:00-05:00",
+  "corte": "2026-12-05T12:00:00-05:00",
+  "apertura": "2026-12-05T12:00:00-05:00",
   "mensaje": ""
 }
