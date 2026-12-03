@@ -2011,7 +2011,17 @@ function reglasDeAcciones(codigos) {
   ];
 }
 
-function reglasDeSeguimientos(codigos) {
+/* «03/12/2026»: la fecha como la ve quien diligencia, para los avisos. */
+function fechaDiaMesAnio(valor) {
+  const fecha = parsearFecha(valor);
+  if (!fecha) return String(valor || '');
+  return String(fecha.getDate()).padStart(2, '0') + '/' +
+    String(fecha.getMonth() + 1).padStart(2, '0') + '/' + fecha.getFullYear();
+}
+
+/* `descripcion` («6.1 Cuidado de la vivienda») nombra el plan en los avisos
+   que se leen lejos del campo, como el de la sincronización. */
+function reglasDeSeguimientos(codigos, descripcion) {
   return [
     {
       codigo: codigos.responsable,
@@ -2087,10 +2097,44 @@ function reglasDeSeguimientos(codigos) {
       aplica: function (s) { return !esVacio(s.seg2Fecha) || !esVacio(s.seg2Estado); },
       valida: function (s) {
         if (!esFechaValida(s.seg2Fecha) || !perteneceA(CAT_ESTADO_SEGUIMIENTO, s.seg2Estado)) return false;
-        const dias = diferenciaEnDias(s.seg1Fecha, s.seg2Fecha);
-        return dias !== null && dias > 0;
+        /* Que la fecha sea posterior a la del primero lo revisa la regla
+           siguiente, que bloquea; aquí sólo falta que el primero exista. */
+        return esFechaValida(s.seg1Fecha);
       },
       mensaje: 'El segundo seguimiento exige fecha válida posterior al primero y estado (C, CP o NC).'
+    },
+    {
+      /* RN-226.2 — El segundo seguimiento es posterior al primero. La base lo
+         exige (restricción seg2_posterior) cuando las dos fechas están: aquí
+         era sólo advertencia, la ficha se guardaba en el equipo y al
+         sincronizar la base la rechazaba entera con su error en inglés
+         (2026-12-03, EBS074). Como RN-226.1, bloquea desde el formulario, y
+         el servidor, que corre este mismo motor, la rechaza con este aviso
+         antes de escribir. El mensaje dice dónde, porque también se lee en el
+         aviso de la sincronización, lejos del campo. */
+      codigo: 'RN-226',
+      campo: 'seg2Fecha',
+      noDiferible: true,
+      aplica: function (s) { return esFechaValida(s.seg1Fecha) && esFechaValida(s.seg2Fecha); },
+      valida: function (s) {
+        const dias = diferenciaEnDias(s.seg1Fecha, s.seg2Fecha);
+        return dias === null || dias > 0;
+      },
+      mensaje: function (s, plan) {
+        const lista = plan && Array.isArray(plan.seguimientos) ? plan.seguimientos : [];
+        const fila = lista.indexOf(s) + 1;
+        const item1 = String(codigos.primero).replace(/^RN-/, '');
+        const item2 = String(codigos.segundo).replace(/^RN-/, '');
+        const mismaFecha = diferenciaEnDias(s.seg1Fecha, s.seg2Fecha) === 0;
+        return (descripcion ? descripcion + ', ' : '') +
+          'seguimiento' + (fila > 0 ? ' ' + fila : '') + ': la fecha del 2.º seguimiento (ítem ' + item2 + ') ' +
+          (mismaFecha
+            ? 'es la misma del 1.º (ítem ' + item1 + '), ' + fechaDiaMesAnio(s.seg1Fecha)
+            : 'es ' + fechaDiaMesAnio(s.seg2Fecha) + ', anterior a la del 1.º (ítem ' + item1 + '), ' +
+              fechaDiaMesAnio(s.seg1Fecha)) +
+          ', y debe ser posterior. Cambie una de las dos o, si el 2.º seguimiento aún no se ha hecho, ' +
+          'deje en blanco su fecha y su estado.';
+      }
     }
   ];
 }
@@ -2100,6 +2144,7 @@ const PLANES = [
   {
     nombre: 'planVivienda',
     etiqueta: 'Cuidado de la vivienda',
+    seccion: '6.1',
     llaves: [
       { codigo: 'RN-111', campo: 'codigoEbs', origen: 'equipoSaludId', etiqueta: 'código de EBS' },
       { codigo: 'RN-112', campo: 'codigoVivienda', origen: 'idHogar', etiqueta: 'código de vivienda' }
@@ -2110,6 +2155,7 @@ const PLANES = [
   {
     nombre: 'planFamilia',
     etiqueta: 'Cuidado de la familia',
+    seccion: '6.2',
     llaves: [
       { codigo: 'RN-120', campo: 'codigoEbs', origen: 'equipoSaludId', etiqueta: 'código de EBS' },
       { codigo: 'RN-121', campo: 'codigoVivienda', origen: 'idHogar', etiqueta: 'código de vivienda' },
@@ -2121,6 +2167,7 @@ const PLANES = [
   {
     nombre: 'planPersona',
     etiqueta: 'Cuidado de la persona',
+    seccion: '6.3',
     llaves: [
       { codigo: 'RN-130', campo: 'codigoEbs', origen: 'equipoSaludId', etiqueta: 'código de EBS' },
       { codigo: 'RN-131', campo: 'codigoVivienda', origen: 'idHogar', etiqueta: 'código de vivienda' },
@@ -2255,7 +2302,8 @@ function evaluarPlanEn(plan, contenedor, datos, contexto, salida) {
     }, salida);
   });
 
-  const reglasSeguimiento = reglasDeSeguimientos(plan.codigosSeguimiento);
+  const reglasSeguimiento = reglasDeSeguimientos(plan.codigosSeguimiento,
+    plan.seccion + ' ' + plan.etiqueta);
   (instancia.seguimientos || []).forEach(function (seguimiento, indice) {
     if (filaDePlanVacia(seguimiento)) return;
     evaluarConjunto(reglasSeguimiento, [seguimiento, instancia, datos], {

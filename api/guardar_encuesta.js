@@ -1878,6 +1878,19 @@ module.exports = async (req, res) => {
       });
     }
 
+    /* Lo mismo con una restricción CHECK que describe un dato que quien
+       diligencia puede cambiar: el motor ya la revisa antes, pero si algo se
+       le escapa, el aviso dice qué cambiar y dónde, no el error de la base. */
+    const corregible = bloqueoDeRestriccion(error);
+    if (corregible) {
+      return res.status(400).json({
+        error: 'La ficha no cumple las reglas de negocio',
+        total: 1,
+        bloqueos: [corregible],
+        advertencias: []
+      });
+    }
+
     /* Un fallo de restricción que llegue hasta aquí es un hueco de la
        validación previa, no un error del encuestador: se registra como 500
        pero se nombra la restricción para poder cerrarlo. */
@@ -1893,3 +1906,35 @@ module.exports = async (req, res) => {
     }
   }
 };
+
+/* Restricciones CHECK de la base que nombran un dato de la ficha que la
+   persona puede corregir, con el aviso que se le da en su lugar. reglas.js
+   ya las revisa antes de escribir (RN-226.2 para seg2_posterior); esto es la
+   red por si una se escapa, para que el teléfono nunca muestre el error en
+   inglés de PostgreSQL —«violates check constraint "seg2_posterior"»—, que
+   fue lo que vio un EBS el 2026-12-03 al sincronizar. */
+const RESTRICCIONES_CORREGIBLES = {
+  seg2_posterior: {
+    codigo: 'RN-226',
+    mensaje: 'Plan de cuidado (sección 6), en «Seguimiento a la acción concertada»: hay un seguimiento ' +
+      'cuya fecha del 2.º seguimiento (ítem 119, 129 o 140) es igual o anterior a la del 1.º (ítem 118, 128 ' +
+      'o 139), y debe ser posterior. Cambie una de las dos o, si el 2.º seguimiento aún no se ha hecho, ' +
+      'deje en blanco su fecha y su estado.'
+  }
+};
+
+/* El bloqueo para una violación de CHECK (23514) corregible, o null. */
+function bloqueoDeRestriccion(error) {
+  if (!error || error.code !== '23514') return null;
+  const conocida = Object.prototype.hasOwnProperty.call(RESTRICCIONES_CORREGIBLES, error.constraint)
+    ? RESTRICCIONES_CORREGIBLES[error.constraint]
+    : null;
+  if (!conocida) return null;
+  return {
+    codigo: conocida.codigo, ruta: 'base', campo: 'base', severidad: 'bloqueo',
+    mensaje: conocida.mensaje, restriccion: error.constraint
+  };
+}
+
+/* Para las pruebas (pruebas/seguimiento_fechas.test.js). */
+module.exports.bloqueoDeRestriccion = bloqueoDeRestriccion;
