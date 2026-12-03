@@ -130,6 +130,10 @@ verificar('  sin la persona en ninguna: null', V.masRecienteCon([vieja, nueva], 
       query: async function (sql, params) {
         consultas.push({ sql: sql, params: params });
         if (/WITH recientes/.test(sql)) return { rows: [{ n: 0, anotada: o.tope ? 0 : 1 }] };
+        if (/primer_nombre IS NOT NULL/.test(sql) && /LIMIT 1/.test(sql)) {
+          if (o.sinMigracion24) { const e = new Error('no existe la columna'); e.code = '42703'; throw e; }
+          return { rows: o.previaConDatos ? [o.previaConDatos] : [] };
+        }
         if (/FROM hist\.persona p\s+JOIN hist\.vivienda v/.test(sql)) return { rows: o.previas || [] };
         if (/e\.codigo AS ebs\s+FROM aps\.persona p/.test(sql) && /LIMIT 1/.test(sql)) {
           o.consultasTraer = (o.consultasTraer || 0) + 1;
@@ -178,11 +182,27 @@ verificar('  sin la persona en ninguna: null', V.masRecienteCon([vieja, nueva], 
 
   o = { previas: [filaPrevia('2026-06-30')], app: filaApp('2026-03-01', 'EBS12'), traer: { codigo: 'C0', fecha: '2026-03-01', ebs: 'EBS12' } };
   r = await api.visitaAnterior(clienteFalso(o), enfermera, { documento: ANA });
-  verificar('la base anterior es más reciente que la ficha de la app: se ofrece la ficha y se dice que no es la última',
-    r.traer.codigo === 'C0' && r.traer.esLaUltima === false && r.ultima.origen === 'previa', JSON.stringify(r));
+  verificar('la base anterior, más reciente pero sin datos cargados: se ofrece la ficha y se dice que no es la última',
+    r.traer.origen === 'app' && r.traer.codigo === 'C0' && r.traer.esLaUltima === false && r.ultima.origen === 'previa', JSON.stringify(r));
+  o.previaConDatos = { id: '77', fecha: '2026-06-30', ebs: 'EBS033' };
+  r = await api.visitaAnterior(clienteFalso(o), enfermera, { documento: ANA });
+  verificar('la base anterior, más reciente y con datos: se ofrece la vivienda anterior',
+    r.traer.origen === 'previa' && r.traer.vivienda === '77' && r.traer.equipo === 'EBS033' && r.traer.esLaUltima === true, JSON.stringify(r.traer));
+  o = { previas: [filaPrevia('2026-03-01')], previaConDatos: { id: '77', fecha: '2026-03-01', ebs: 'EBS033' },
+    app: filaApp('2026-03-01', 'EBS12'), traer: { codigo: 'C0', fecha: '2026-03-01', ebs: 'EBS12' } };
+  r = await api.visitaAnterior(clienteFalso(o), enfermera, { documento: ANA });
+  verificar('a igual fecha, la ficha de la app (es la vigente)', r.traer.origen === 'app' && r.traer.codigo === 'C0');
 
   r = await api.visitaAnterior(clienteFalso({ previas: [filaPrevia('2025-10-22')] }), enfermera, { documento: ANA });
-  verificar('sólo en la base anterior: sólo avisa', r.traer === null && r.motivo === 'base_previa' && r.ultima.origen === 'previa');
+  verificar('sólo en la base anterior, sin datos cargados: sólo avisa', r.traer === null && r.motivo === 'base_previa' && r.ultima.origen === 'previa');
+  r = await api.visitaAnterior(clienteFalso({ previas: [filaPrevia('2025-10-22')], sinMigracion24: true }), enfermera, { documento: ANA });
+  verificar('  y una base sin la migración 24 tampoco falla: sólo avisa', r.traer === null && r.motivo === 'base_previa');
+  r = await api.visitaAnterior(clienteFalso({ previas: [filaPrevia('2025-10-22')], previaConDatos: { id: '5', fecha: '2025-10-22', ebs: 'EBS033' } }),
+    enfermera, { documento: ANA });
+  verificar('sólo en la base anterior, con datos: se ofrece traerla', r.traer.origen === 'previa' && r.traer.vivienda === '5' && r.motivo === null);
+  r = await api.visitaAnterior(clienteFalso({ previas: [filaPrevia('2025-10-22')], previaConDatos: { id: '5', fecha: '2025-10-22', ebs: 'EBS033' } }),
+    { rol: 'administrador', funcionarioId: 2, equipoSaludId: null, equiposApoyo: [] }, { documento: ANA });
+  verificar('  pero no a quien no diligencia fichas', r.traer === null);
 
   r = await api.visitaAnterior(clienteFalso({}), enfermera, { documento: ANA });
   verificar('no caracterizada: nada que avisar', r.total === 0 && r.ultima === null && r.traer === null && r.motivo === null);
@@ -218,6 +238,8 @@ verificar('  sin la persona en ninguna: null', V.masRecienteCon([vieja, nueva], 
         registro.accesos.push(parametros);
         return { rows: [{ anotada: '1' }] };
       }
+      if (/FROM hist\.vivienda WHERE id = \$1/.test(sql)) return { rows: opciones.previa ? [opciones.previa.vivienda] : [] };
+      if (/FROM hist\.persona\s+WHERE vivienda_id = \$1/.test(sql)) return { rows: opciones.previa ? opciones.previa.personas : [] };
       throw new Error('consulta inesperada: ' + sql);
     } };
     poner(rutas[0], { obtenerPool: function () { return pool; }, aLaVez: function (p, tareas) { return Promise.all(tareas.map(function (t) { return t(); })); } });
@@ -263,7 +285,7 @@ verificar('  sin la persona en ninguna: null', V.masRecienteCon([vieja, nueva], 
     NUNCA.filter(function (k) { return clavesDe(s.cuerpo.datos).has(k); }).join(', '));
   verificar('  y queda en la auditoría como «prellenado», con el tope en la misma consulta', s.registro.accesos.length === 1 &&
     s.registro.accesos[0][0] === 90 && s.registro.accesos[0][1] === 7 && grupo(s) === 'prellenado' &&
-    s.registro.accesos[0][3] === 40 && JSON.stringify(s.registro.accesos[0][4]) === '["prellenado","prellenado_otro_ebs"]',
+    s.registro.accesos[0][3] === 40 && JSON.stringify(s.registro.accesos[0][4]) === '["prellenado","prellenado_otro_ebs","prellenado_base_anterior"]',
     JSON.stringify(s.registro.accesos));
   verificar('  sin guardarse en ninguna caché', s.cabeceras['Cache-Control'] === 'no-store');
 
@@ -301,6 +323,81 @@ verificar('  sin la persona en ninguna: null', V.masRecienteCon([vieja, nueva], 
   const sinCodigo = await llamar({ usuario: enfermera, fila: filaEbs12 }, Object.assign({}, pedido, { codigo: '' }));
   const corto = await llamar({ usuario: enfermera, fila: filaEbs12 }, Object.assign({}, pedido, { documento: '12' }));
   verificar('pedido incompleto: 400', s.estado === 400 && sinCodigo.estado === 400 && corto.estado === 400);
+
+  /* ---------------------------------------------------------------- */
+  console.log('\n=== 3b. Desde la base 2025 – 1.er sem. 2026 (decisión del 2026-12-03) ===');
+
+  const R2025 = require(path.join(RAIZ, 'bd', 'respuestas_2025.js'));
+  verificar('respuestas 2025 → ficha: sexo, rol, nivel, régimen, estrato por su texto',
+    R2025.sexo('2- Mujer') === 'mujer' && R2025.sexo('3- Indeterminado') === 'intersexual' &&
+    R2025.rolFamiliar('1- Jefe(a) de familia') === 'responsable_economico' && R2025.nivelEducativo('13- Ninguno') === 'ninguno' &&
+    R2025.nivelEducativo('2- Básica Secundaria') === 'basica_secundaria' && R2025.regimenAfiliacion('5- Subsidiado') === 'subsidiado' &&
+    R2025.regimenAfiliacion('1- Contibutivo') === 'contributivo' && R2025.estrato('3- Medio-bajo') === 'medio_bajo');
+  verificar('  el agua por su texto, no por su número (11 Aguas lluvias es la 12 de la ficha)',
+    JSON.stringify(R2025.fuenteAgua('11- Aguas lluvias;')) === '["aguas_lluvias"]' &&
+    JSON.stringify(R2025.fuenteAgua('1- Acueducto administrado por empresa prestadora (ESP);2- Agua embotellada o en bolsa;')) ===
+      '["acueducto_esp","agua_embotellada"]');
+  verificar('  lo ambiguo queda vacío: fibrocemento, afro, río o manantial, «Otro»',
+    R2025.materialTecho('3- Fibrocemento') === null &&
+    R2025.pertenenciaEtnica('5- Negro(a) Mulato(a) Afrocolombiano(a) o Afro descendiente') === null &&
+    R2025.fuenteAgua('10- Río, quebrada, manantial o nacimiento;') === null && R2025.disposicionExcretas('8- Otro;') === null &&
+    R2025.tipoVivienda('12- Otro/¿Cuál') === null);
+  verificar('  códigos: EAPB, ocupación CIUO y documento (CN es NV en la ficha)',
+    R2025.eapb('ESS118-EMSSANAR E.S.S.') === 'ESS118' && R2025.eapb('RETIRADO') === null && R2025.ocupacion('110- Oficiales') === '0110' &&
+    R2025.ocupacion('9629- Otras ocupaciones') === '9629' && R2025.tipoDeDocumento('CN- Certificado de Nacido Vivo') === 'NV' &&
+    R2025.telefono('3001234567') === '3001234567' && R2025.telefono('0') === null);
+
+  const viviendaAnterior = {
+    vivienda: { id: '77', numero_anterior: '5893', territorio: 'T48', microterritorio: 'MT04', division_territorial: 'San Pascual',
+      latitud: '3.443338', longitud: '-76.526951', punto_referencia: null, fecha: '2026-06-30', ebs_codigo: 'EBS033',
+      telefono: '3001234567', estrato: 'bajo', hogares: 1, habitaciones: 2, tipo_vivienda: 'casa', material_techo: 'zinc',
+      fuente_agua: ['acueducto_esp'], disposicion_excretas: ['alcantarillado'], aguas_residuales: ['alcantarillado'],
+      residuos_solidos: ['servicio_aseo'] },
+    personas: [
+      { tipo_id: 'CC', numero_id: '9990000301', orden: 1, familia: '5893', tipo_familia: 'nuclear_monoparental', integrantes_familia: 3,
+        primer_nombre: 'Lina', segundo_nombre: null, primer_apellido: 'Muestra', segundo_apellido: null, fecha_nacimiento: '1985-04-02',
+        sexo: 'mujer', rol_familiar: 'responsable_economico', ocupacion: '9998', nivel_educativo: 'basica_secundaria',
+        regimen_afiliacion: 'subsidiado', eapb: 'ESS118', pertenencia_etnica: 'ninguna', discapacidad: ['sin_discapacidad'] },
+      { tipo_id: 'CN', numero_id: '9990000302', orden: 2, familia: '5893', tipo_familia: 'nuclear_monoparental', integrantes_familia: 3,
+        primer_nombre: 'Tomás', segundo_nombre: null, primer_apellido: 'Muestra', segundo_apellido: null, fecha_nacimiento: '2025-01-10',
+        sexo: 'hombre', rol_familiar: 'hijo', ocupacion: '9998', nivel_educativo: null, regimen_afiliacion: 'subsidiado',
+        eapb: 'ESS118', pertenencia_etnica: 'ninguna', discapacidad: ['sin_discapacidad'] }
+    ]
+  };
+  const dbAnterior = { query: async function (sql) {
+    if (/FROM hist\.vivienda WHERE id = \$1/.test(sql)) return { rows: [viviendaAnterior.vivienda] };
+    if (/FROM hist\.persona\s+WHERE vivienda_id = \$1/.test(sql)) return { rows: viviendaAnterior.personas };
+    throw new Error('consulta inesperada: ' + sql);
+  } };
+  const comoFicha = await api.viviendaPreviaComoFicha(dbAnterior, '77');
+  verificar('la vivienda anterior toma la forma de una ficha: una familia con sus dos personas',
+    comoFicha && comoFicha.numeroAnterior === '5893' && comoFicha.encuesta.familias.length === 1 &&
+    comoFicha.encuesta.familias[0].integrantes.length === 2 && comoFicha.encuesta.familias[0].numeroIntegrantes === 3 &&
+    comoFicha.encuesta.familias[0].integrantes[1].tipoId === 'NV' && comoFicha.encuesta.estrato === 'bajo' &&
+    comoFicha.encuesta.latitud === 3.443338, JSON.stringify(comoFicha && comoFicha.encuesta.familias));
+
+  const LINA = '9990000301';
+  const pedidoPrevia = { origen: 'previa', vivienda: '77', documento: LINA, alcance: 'persona' };
+  s = await llamar({ usuario: enfermera, previa: viviendaAnterior }, pedidoPrevia);
+  verificar('desde la base anterior: entrega a la persona y la vivienda', s.estado === 200 &&
+    s.cuerpo.datos.integrante.primerNombre === 'Lina' && s.cuerpo.datos.integrante.fechaNacimiento === '1985-04-02' &&
+    s.cuerpo.datos.vivienda.estrato === 'bajo' && JSON.stringify(s.cuerpo.datos.vivienda.fuenteAgua) === '["acueducto_esp"]' &&
+    s.cuerpo.visita.origen === 'previa' && s.cuerpo.visita.codigo === null && s.cuerpo.visita.equipo === 'EBS033',
+    JSON.stringify(s.cuerpo && s.cuerpo.visita));
+  verificar('  anotada como «prellenado_base_anterior», con la vivienda en aud.evento', s.registro.accesos.length === 1 &&
+    s.registro.accesos[0][0] === null && s.registro.accesos[0][5] === 'prellenado_base_anterior' && s.registro.accesos[0][6] === '77' &&
+    s.registro.accesos[0][7] === 'traer_persona' && /vivienda 5893/.test(s.registro.accesos[0][8]) && /INSERT INTO aud\.evento/.test(s.registro.sql),
+    JSON.stringify(s.registro.accesos));
+  s = await llamar({ usuario: enfermera, previa: viviendaAnterior }, Object.assign({}, pedidoPrevia, { alcance: 'visita' }));
+  verificar('  toda la visita: la familia con sus dos personas', s.estado === 200 && s.cuerpo.datos.familias[0].integrantes.length === 2 &&
+    s.registro.accesos[0][7] === 'traer_visita');
+  s = await llamar({ usuario: enfermera, previa: viviendaAnterior }, Object.assign({}, pedidoPrevia, { documento: '1234567' }));
+  verificar('  si la persona no está en esa vivienda: 404 y nada en la auditoría', s.estado === 404 && s.registro.accesos.length === 0);
+  s = await llamar({ usuario: enfermera, previa: viviendaAnterior }, Object.assign({}, pedidoPrevia, { vivienda: '1; DROP TABLE x' }));
+  const sinVivienda = await llamar({ usuario: enfermera, previa: viviendaAnterior }, Object.assign({}, pedidoPrevia, { vivienda: '' }));
+  verificar('  sin una vivienda válida: 400', s.estado === 400 && sinVivienda.estado === 400);
+  s = await llamar({ usuario: { rol: 'administrador', funcionarioId: 2, equipoSaludId: null, equiposApoyo: [] }, previa: viviendaAnterior }, pedidoPrevia);
+  verificar('  el administrador no diligencia fichas: 403', s.estado === 403);
 
   /* ---------------------------------------------------------------- */
   console.log('\n=== 4. traer_visita.js en el formulario ===');
@@ -616,6 +713,38 @@ verificar('  sin la persona en ninguna: null', V.masRecienteCon([vieja, nueva], 
   verificar('sin internet y sin la visita en el teléfono: avisa y dice que hace falta internet',
     /Sin internet sólo se traen las visitas guardadas en este teléfono/.test((a.aviso(t1) || {}).textContent || '') &&
     !a.botonDe(t1, 'Traer sus datos'), a.aviso(t1) && a.aviso(t1).textContent);
+  verificar('  sin errores de JS', a.errores.length === 0, a.errores.join(' | '));
+  a.w.close();
+
+  /* --- 4.6 Desde la base 2025 – 1.er sem. 2026 ------------------------- */
+  a = abrirApp({ consulta: function (documento) {
+    return documento === LINA
+      ? { documento: documento, total: 1,
+        ultima: { origen: 'previa', fecha: '2026-06-30', equipo: 'EBS033', responsable: 'Responsable Uno', territorio: 'T48', microterritorio: 'MT04' },
+        traer: { origen: 'previa', vivienda: '77', fecha: '2026-06-30', equipo: 'EBS033', esLaUltima: true }, motivo: null }
+      : { documento: documento, total: 0, ultima: null, traer: null, motivo: null };
+  }, traer: function (cuerpo, responder) {
+    const datos = cuerpo.origen === 'previa' && cuerpo.vivienda === '77' ? V.extraer(comoFicha.encuesta, cuerpo.documento, cuerpo.alcance) : null;
+    return datos ? responder(200, { visita: { origen: 'previa', codigo: null, fecha: '2026-06-30', equipo: 'EBS033' }, datos: datos })
+      : responder(404, { error: 'no' });
+  } });
+  await esperar(80);
+  const p0 = a.bloques()[0];
+  a.cambiar(p0.querySelector('[name$=".numeroId"]'), LINA);
+  await esperar(40);
+  verificar('de la base anterior: el aviso lo dice y ofrece traer', Boolean(a.aviso(p0)) &&
+    a.aviso(p0).textContent.indexOf('base 2025 – 1.er sem. 2026') !== -1 && a.aviso(p0).textContent.indexOf('EBS033 (otro EBS)') !== -1 &&
+    Boolean(a.botonDe(p0, 'Traer sus datos')) && Boolean(a.botonDe(p0, 'Traer toda la visita')), a.aviso(p0) && a.aviso(p0).textContent);
+  a.botonDe(p0, 'Traer sus datos').click();
+  await hasta(() => /Datos traídos/.test((a.aviso(p0) || {}).textContent || ''));
+  const pedidoBase = a.pedidosA('traer')[0] || { cuerpo: {} };
+  verificar('  pide la vivienda anterior, no una ficha', pedidoBase.cuerpo.origen === 'previa' && pedidoBase.cuerpo.vivienda === '77' &&
+    !pedidoBase.cuerpo.codigo, JSON.stringify(pedidoBase.cuerpo));
+  const lina = a.datos().familias[0].integrantes[0];
+  verificar('  y llena a la persona y la vivienda', lina.primerNombre === 'Lina' && lina.fechaNacimiento === '1985-04-02' &&
+    lina.sexo === 'mujer' && lina.regimenAfiliacion === 'subsidiado' && a.datos().estrato === 'bajo' && a.datos().tipoVivienda === 'casa',
+    JSON.stringify({ n: lina.primerNombre, f: lina.fechaNacimiento, e: a.datos().estrato }));
+  verificar('  la nota dice de dónde vino', /de la base 2025 – 1\.er sem\. 2026/.test(a.aviso(p0).textContent));
   verificar('  sin errores de JS', a.errores.length === 0, a.errores.join(' | '));
   a.w.close();
 

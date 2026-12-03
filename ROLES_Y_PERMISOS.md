@@ -160,7 +160,10 @@ Consecuencias en la interfaz:
   con tope de 40 entregas cada 10 minutos, y cada entrega queda en
   `aud.acceso_sensible` con el grupo `prellenado`, o `prellenado_otro_ebs`
   cuando la ficha no es de su EBS ni de uno que apoya; sin ese registro no
-  se entrega. El administrador no diligencia fichas y no la recibe.
+  se entrega. Desde el 03/12/2026 también de la base 2025 – primer
+  semestre 2026 (identificación, datos socioeconómicos y vivienda, sin
+  salud), anotado como `prellenado_base_anterior` y con la vivienda en
+  `aud.evento`. El administrador no diligencia fichas y no la recibe.
 - **Corregir** una ficha que ya está en la base es de la coordinación, el
   administrador y el maestro. El personal asistencial la corrige sólo con una
   **autorización vigente** sobre esa ficha; sin ella el botón aparece

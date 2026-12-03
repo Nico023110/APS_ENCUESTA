@@ -195,8 +195,19 @@ verificar('sin nombre de quien caracterizó, se toma el de su documento en otra 
 verificar('el nombre de quien caracterizó, con mayúscula inicial', v2.responsable === 'Responsable Dos', v2.responsable);
 verificar('el barrio sin el «- ESE LADERA» pegado', v1.division === 'SAN PASCUAL- SAN ANTONIO - COMUNA 3', v1.division);
 const todoElTexto = JSON.stringify(agrupado);
-verificar('no se lleva nombres ni teléfonos de las personas',
-  todoElTexto.indexOf('NombreSecreto') < 0 && todoElTexto.indexOf('ApellidoSecreto') < 0 && todoElTexto.indexOf('3001234567') < 0);
+/* Desde el 2026-12-03 (RN-233) los nombres se guardan, sólo como datos de la
+   persona para traerla a una ficha nueva; nada de salud. */
+const personaV1 = v1.documentos.find(function (d) { return d.numero === '1012345678'; }) || {};
+verificar('los nombres van sólo en los datos de la persona, con mayúscula inicial',
+  personaV1.primerNombre === 'Nombresecreto' && personaV1.primerApellido === 'Apellidosecreto' &&
+  [v1.direccion, v1.division, v1.referencia, v1.responsable].join(' ').indexOf('Secreto') < 0, JSON.stringify(personaV1));
+verificar('el teléfono de referencia va a la vivienda', v1.datos.telefono === '3001234567', JSON.stringify(v1.datos));
+verificar('de la persona no se lleva nada más que identificación y datos socioeconómicos',
+  Object.keys(personaV1).sort().join(',') === ['tipo', 'numero', 'orden', 'familia', 'tipoFamilia', 'integrantesFamilia',
+    'primerNombre', 'segundoNombre', 'primerApellido', 'segundoApellido', 'fechaNacimiento', 'sexo', 'rolFamiliar', 'ocupacion',
+    'nivelEducativo', 'regimenAfiliacion', 'eapb', 'pertenenciaEtnica', 'discapacidad'].sort().join(','), Object.keys(personaV1).join(','));
+verificar('un Excel sin las columnas de datos se carga igual, con los datos vacíos',
+  personaV1.sexo === null && personaV1.fechaNacimiento === null && v1.datos.estrato === null && todoElTexto.length > 0);
 verificar('el período sale de las fechas', carga.periodoDe('2025-01-03', '2026-06-30') === 'enero de 2025 a junio de 2026');
 let errorColumnas = null;
 try { carga.agruparViviendas([['A', 'B'], ['1', '2']]); } catch (e) { errorColumnas = e; }
