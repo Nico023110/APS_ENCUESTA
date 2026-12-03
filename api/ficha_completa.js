@@ -65,6 +65,7 @@ const { identificadoresSispro } = require('./_reporte_sispro');
 const roles = require('../roles.js');
 const CRUCE = require('../cruce.js');
 const VISITA_ANTERIOR = require('../visita_anterior.js');
+const BASE_PREVIA = require('./_base_previa');
 
 const LARGO_MINIMO_MOTIVO = 10;
 const LARGO_MAXIMO_MOTIVO = 300;
@@ -245,9 +246,11 @@ async function imprimir(req, res, usuario) {
    entrega con su grupo. */
 const TOPE_TRAER = 40;
 const VENTANA_TRAER_MIN = 10;
-const GRUPOS_TRAER = ['prellenado', 'prellenado_otro_ebs'];
+const GRUPOS_TRAER = ['prellenado', 'prellenado_otro_ebs', 'prellenado_base_anterior'];
 
-async function registrarEntrega(pool, fila, usuario, grupo) {
+/* `previa`: lo traído de la base anterior no es una ficha; qué vivienda fue
+   queda además en aud.evento (entidad base_previa_datos). */
+async function registrarEntrega(pool, fichaId, usuario, grupo, previa) {
   const r = (await pool.query(`
     WITH recientes AS (
       SELECT count(*) AS n FROM aud.acceso_sensible
@@ -258,10 +261,36 @@ async function registrarEntrega(pool, fila, usuario, grupo) {
       SELECT $1, $2, $6
        WHERE (SELECT n FROM recientes) < $4
       RETURNING id
+    ), evento AS (
+      INSERT INTO aud.evento (entidad, entidad_id, tipo, campo, valor_nuevo, funcionario_id)
+      SELECT 'base_previa_datos', $7, 'consulta_sensible', $8, $9, $2
+       WHERE $7::bigint IS NOT NULL AND EXISTS (SELECT 1 FROM anotada)
+      RETURNING id
     )
-    SELECT (SELECT count(*) FROM anotada) AS anotada
-  `, [fila.id, usuario.funcionarioId, String(VENTANA_TRAER_MIN), TOPE_TRAER, GRUPOS_TRAER, grupo])).rows[0];
+    SELECT (SELECT count(*) FROM anotada) AS anotada, (SELECT count(*) FROM evento) AS evento
+  `, [fichaId, usuario.funcionarioId, String(VENTANA_TRAER_MIN), TOPE_TRAER, GRUPOS_TRAER, grupo,
+    previa ? previa.viviendaId : null, previa ? previa.campo : null, previa ? previa.valor : null])).rows[0];
   return Number(r && r.anotada) > 0;
+}
+
+/* RN-233 — Lo mismo desde la base 2025 – primer semestre 2026 (decisión del
+   2026-12-03): la vivienda anterior con la forma de una ficha
+   (api/_base_previa.js), y el mismo filtro, tope y auditoría. */
+async function traerDeLaBaseAnterior(res, pool, usuario, viviendaId, documento, alcance) {
+  const leida = await BASE_PREVIA.viviendaPreviaComoFicha(pool, viviendaId);
+  const datos = leida ? VISITA_ANTERIOR.extraer(leida.encuesta, documento, alcance) : null;
+  if (!datos) return res.status(404).json({ error: 'Esa persona no está en esa vivienda de la base anterior.' });
+
+  const entregada = await registrarEntrega(pool, null, usuario, 'prellenado_base_anterior', {
+    viviendaId: viviendaId, campo: 'traer_' + alcance, valor: 'vivienda ' + leida.numeroAnterior + ' de la base anterior'
+  });
+  if (!entregada) {
+    return res.status(429).json({ error: 'Trajo muchas visitas seguidas. Espere unos minutos y vuelva a intentarlo.', codigo: 'tope' });
+  }
+  return res.status(200).json({
+    visita: { origen: 'previa', codigo: null, fecha: leida.encuesta.fechaDiligenciamiento, equipo: leida.encuesta.equipoSaludId },
+    datos: datos
+  });
 }
 
 /* RN-233 — La visita anterior de una persona, para el formulario. */
@@ -274,12 +303,16 @@ async function traer(req, res, usuario) {
   const codigo = String(cuerpo.codigo || '').trim();
   const documento = CRUCE.documentoDeCruce(cuerpo.documento);
   const alcance = cuerpo.alcance === 'persona' || cuerpo.alcance === 'visita' ? cuerpo.alcance : null;
-  if (!codigo || !documento || !alcance) {
+  const deLaBase = cuerpo.origen === 'previa';
+  const vivienda = /^\d{1,18}$/.test(String(cuerpo.vivienda || '')) ? String(cuerpo.vivienda) : null;
+  if ((deLaBase ? !vivienda : !codigo) || !documento || !alcance) {
     return res.status(400).json({ error: 'Faltan la ficha, el documento o qué traer.' });
   }
 
   const pool = obtenerPool();
   try {
+    if (deLaBase) return await traerDeLaBaseAnterior(res, pool, usuario, vivienda, documento, alcance);
+
     const fila = await buscarFicha(pool, codigo);
     if (!fila) return res.status(404).json({ error: 'No existe ninguna ficha con ese código.' });
 
@@ -293,7 +326,7 @@ async function traer(req, res, usuario) {
       !roles.esDeSuEquipo(usuario, { equipoSaludId: Number(fila.equipo_salud_id) });
 
     /* Sin registro no se entrega: si la auditoría falla, va al catch. */
-    if (!await registrarEntrega(pool, fila, usuario, deOtroEbs ? 'prellenado_otro_ebs' : 'prellenado')) {
+    if (!await registrarEntrega(pool, fila.id, usuario, deOtroEbs ? 'prellenado_otro_ebs' : 'prellenado')) {
       return res.status(429).json({ error: 'Trajo muchas visitas seguidas. Espere unos minutos y vuelva a intentarlo.', codigo: 'tope' });
     }
 

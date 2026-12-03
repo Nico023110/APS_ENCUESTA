@@ -17,8 +17,12 @@
    El Excel es «BASE DE DATOS IDENTIFICACIONES (EBS) AÑO 2025 - PRIMER
    SEMESTRE 2026, MIGRAR APP»: una fila por persona, con los datos de su
    vivienda repetidos. Aquí se agrupa por «NUMERO UNICO DE VIVIENDA» y se
-   guarda sólo lo que sirve para reconocer la vivienda (ver
-   bd/20_base_previa.sql): nada de nombres, nacimientos ni salud.
+   guarda lo que sirve para reconocer la vivienda (bd/20_base_previa.sql) y,
+   desde el 2026-12-03, lo que se trae a una ficha nueva (RN-233,
+   bd/24_base_previa_datos.sql): la identificación y los datos
+   socioeconómicos de cada persona y las condiciones de la vivienda,
+   traducidos a los catálogos de la ficha (bd/respuestas_2025.js). Nada de
+   salud. Si el Excel no trae esas columnas, se carga como antes.
 
    Lo que se corrige al leer, y por qué:
    - Coordenadas: el Excel perdió el punto decimal (3443338 → 3.443338). Con
@@ -42,6 +46,7 @@ const crypto = require('crypto');
 
 const { leerXlsx, fechaDeSerial } = require(path.join(__dirname, 'leer_xlsx.js'));
 const CRUCE = require(path.join(__dirname, '..', 'cruce.js'));
+const R2025 = require(path.join(__dirname, 'respuestas_2025.js'));
 
 /* Lo que cubre la base: lo de fuera es un error de digitación. */
 const FECHA_MINIMA = '2025-01-01';
@@ -69,6 +74,36 @@ const COLUMNAS = {
   digitada: 'hora de inicio vivien'
 };
 
+/* Lo que se trae a una ficha nueva (RN-233). Opcionales: sin ellas la base
+   sirve igual para reconocer. Nada de salud. */
+const COLUMNAS_DATOS = {
+  primerNombre: '49. primer nombre',
+  segundoNombre: '50. segundo nombre',
+  primerApellido: '51. primer apellido',
+  segundoApellido: '52. segundo apellido',
+  nacimiento: '55. fecha de nacimiento',
+  sexo: '56. sexo',
+  rol: '57. rol dentro',
+  ocupacion: '58. ocupacion',
+  nivel: '59. nivel educativo',
+  regimen: '60. regimen',
+  eapb: '61. eapb',
+  etnia: '63. pertenencia etnica',
+  discapacidad: '65. reconoce alguna discapacidad',
+  telefono: '9.1 telefono',
+  estrato: '11. estrato',
+  hogares: '12. numero de hogares',
+  tipoFamilia: '21. tipo familia',
+  integrantesFamilia: '22. numero de personas que conforman',
+  tipoVivienda: '82. tipo de vivienda',
+  techo: '85. ¿cual es el material predominante del techo',
+  cuartos: '86. ¿de cuantos cuartos',
+  agua: '95. ¿cual es la principal fuente',
+  excretas: '96.¿cual es el sistema de disposicion de excretas',
+  aguasResiduales: '97. ¿cual es el sistema de disposicion de aguas',
+  residuos: '98.¿como se realiza la disposicion final'
+};
+
 function normal(texto) {
   return String(texto === null || texto === undefined ? '' : texto)
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -89,7 +124,65 @@ function ubicarColumnas(encabezados) {
     indices[campo] = i;
   });
   if (faltan.length) throw new Error('Al Excel le faltan columnas: ' + faltan.join('; '));
+  /* Las de los datos que se traen: si no están, -1. */
+  Object.keys(COLUMNAS_DATOS).forEach(function (campo) {
+    indices[campo] = normales.findIndex(function (h) { return h.indexOf(COLUMNAS_DATOS[campo]) === 0; });
+  });
   return indices;
+}
+
+/* Fecha de nacimiento creíble: de 1900 a hoy. */
+function fechaDeNacimiento(texto) {
+  const leida = leerFecha(texto);
+  return leida && leida >= '1900-01-01' && leida <= new Date().toISOString().slice(0, 10) ? leida : null;
+}
+
+/* Los datos de una persona para traerlos a la ficha, ya en sus catálogos. */
+function datosDePersona(f, c, orden) {
+  const celda = function (campo) { return c[campo] >= 0 ? f[c[campo]] : null; };
+  return {
+    orden: orden,
+    familia: valor(f[c.familia]) || '1',
+    tipoFamilia: R2025.tipoFamilia(celda('tipoFamilia')),
+    integrantesFamilia: R2025.entero(celda('integrantesFamilia'), 30),
+    primerNombre: nombreDePersona(celda('primerNombre')),
+    segundoNombre: nombreDePersona(celda('segundoNombre')),
+    primerApellido: nombreDePersona(celda('primerApellido')),
+    segundoApellido: nombreDePersona(celda('segundoApellido')),
+    fechaNacimiento: fechaDeNacimiento(celda('nacimiento')),
+    sexo: R2025.sexo(celda('sexo')),
+    rolFamiliar: R2025.rolFamiliar(celda('rol')),
+    ocupacion: R2025.ocupacion(celda('ocupacion')),
+    nivelEducativo: R2025.nivelEducativo(celda('nivel')),
+    regimenAfiliacion: R2025.regimenAfiliacion(celda('regimen')),
+    eapb: R2025.eapb(celda('eapb')),
+    pertenenciaEtnica: R2025.pertenenciaEtnica(celda('etnia')),
+    discapacidad: R2025.discapacidad(celda('discapacidad'))
+  };
+}
+
+/* Las condiciones de la vivienda, la respuesta más frecuente entre sus filas. */
+function datosDeVivienda(filasVivienda, c) {
+  const comun = function (campo, traducir) {
+    if (c[campo] < 0) return null;
+    return masFrecuente(filasVivienda.map(function (f) {
+      const v = traducir(f[c[campo]]);
+      return Array.isArray(v) ? v.join('|') : v;
+    }));
+  };
+  const lista = function (texto) { return texto ? texto.split('|') : null; };
+  return {
+    telefono: comun('telefono', R2025.telefono),
+    estrato: comun('estrato', R2025.estrato),
+    hogares: comun('hogares', function (t) { return R2025.entero(t, 20); }),
+    habitaciones: comun('cuartos', function (t) { return R2025.entero(t, 30); }),
+    tipoVivienda: comun('tipoVivienda', R2025.tipoVivienda),
+    materialTecho: comun('techo', R2025.materialTecho),
+    fuenteAgua: lista(comun('agua', R2025.fuenteAgua)),
+    disposicionExcretas: lista(comun('excretas', R2025.disposicionExcretas)),
+    aguasResiduales: lista(comun('aguasResiduales', R2025.aguasResiduales)),
+    residuosSolidos: lista(comun('residuos', R2025.residuosSolidos))
+  };
 }
 
 /* «0», «#N/A» y vacío son lo mismo: nada. */
@@ -258,7 +351,11 @@ function agruparViviendas(filas) {
       if (!documento) { resumen.documentosSinCruce++; return; }
       resumen.documentosCruzables++;
       const tipo = tipoDeDocumento(f[c.tipoId]);
-      personas.set(tipo + '|' + documento, { tipo: tipo, numero: documento });
+      /* Si la persona se repite en la vivienda, vale su primera fila. */
+      const llave = tipo + '|' + documento;
+      if (!personas.has(llave)) {
+        personas.set(llave, Object.assign({ tipo: tipo, numero: documento }, datosDePersona(f, c, personas.size + 1)));
+      }
     });
 
     const columna = function (indice) { return v.filas.map(function (f) { return valor(f[indice]); }); };
@@ -285,9 +382,13 @@ function agruparViviendas(filas) {
       perfil: masFrecuente(columna(c.perfil)),
       familias: Math.max(1, familias.size),
       personas: v.filas.length,
-      documentos: Array.from(personas.values())
+      documentos: Array.from(personas.values()),
+      datos: datosDeVivienda(v.filas, c)
     });
   });
+  resumen.conNombre = viviendas.reduce(function (n, v) {
+    return n + v.documentos.filter(function (d) { return d.primerNombre; }).length;
+  }, 0);
 
   resumen.viviendas = viviendas.length;
   resumen.conDireccion = viviendas.filter(function (v) { return v.direccion; }).length;
@@ -323,6 +424,11 @@ function periodoDe(desde, hasta) {
 async function cargar(cliente, archivo, huella, viviendas, resumen) {
   const existe = (await cliente.query("SELECT to_regclass('hist.vivienda') IS NOT NULL AS hay")).rows[0].hay;
   if (!existe) throw new Error('La base no tiene las tablas de hist: aplique antes npm run bd:migrar (archivo 20).');
+  const conDatos = (await cliente.query(`
+    SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'hist' AND table_name = 'persona' AND column_name = 'primer_nombre') AS hay
+  `)).rows[0].hay;
+  if (!conDatos) throw new Error('La base no tiene las columnas para traer los datos: aplique antes npm run bd:migrar (archivo 24).');
 
   await cliente.query('BEGIN');
   try {
@@ -348,20 +454,59 @@ async function cargar(cliente, archivo, huella, viviendas, resumen) {
     `, [cargaId].concat(arreglos));
 
     const idPorNumero = new Map(insertadas.rows.map(function (r) { return [r.numero_anterior, r.id]; }));
+
+    /* Las listas viajan unidas por «|» y se separan en la base: unnest no
+       sabe de arreglos de arreglos. */
+    const unida = function (lista) { return Array.isArray(lista) && lista.length ? lista.join('|') : null; };
+    const datosVivienda = ['telefono', 'estrato', 'hogares', 'habitaciones', 'tipoVivienda', 'materialTecho']
+      .map(function (k) { return viviendas.map(function (v) { return v.datos[k]; }); })
+      .concat(['fuenteAgua', 'disposicionExcretas', 'aguasResiduales', 'residuosSolidos']
+        .map(function (k) { return viviendas.map(function (v) { return unida(v.datos[k]); }); }));
+    await cliente.query(`
+      UPDATE hist.vivienda v SET
+        telefono = d.telefono, estrato = d.estrato, hogares = d.hogares, habitaciones = d.habitaciones,
+        tipo_vivienda = d.tipo_vivienda, material_techo = d.material_techo,
+        fuente_agua = string_to_array(d.fuente_agua, '|'), disposicion_excretas = string_to_array(d.excretas, '|'),
+        aguas_residuales = string_to_array(d.aguas_residuales, '|'), residuos_solidos = string_to_array(d.residuos, '|')
+      FROM unnest($2::text[], $3::text[], $4::text[], $5::int[], $6::int[], $7::text[], $8::text[],
+                  $9::text[], $10::text[], $11::text[], $12::text[])
+           AS d(numero, telefono, estrato, hogares, habitaciones, tipo_vivienda, material_techo,
+                fuente_agua, excretas, aguas_residuales, residuos)
+      WHERE v.carga_id = $1 AND v.numero_anterior = d.numero
+    `, [cargaId, viviendas.map(function (v) { return v.numero; })].concat(datosVivienda));
+
+    const COLUMNAS_PERSONA = ['orden', 'familia', 'tipoFamilia', 'integrantesFamilia', 'primerNombre', 'segundoNombre',
+      'primerApellido', 'segundoApellido', 'fechaNacimiento', 'sexo', 'rolFamiliar', 'ocupacion', 'nivelEducativo',
+      'regimenAfiliacion', 'eapb', 'pertenenciaEtnica'];
     const ids = [];
     const tipos = [];
     const numeros = [];
+    const datosPersona = COLUMNAS_PERSONA.map(function () { return []; });
+    const discapacidades = [];
     viviendas.forEach(function (v) {
       v.documentos.forEach(function (d) {
         ids.push(idPorNumero.get(v.numero));
         tipos.push(d.tipo);
         numeros.push(d.numero);
+        COLUMNAS_PERSONA.forEach(function (k, i) { datosPersona[i].push(d[k] === undefined ? null : d[k]); });
+        discapacidades.push(unida(d.discapacidad));
       });
     });
     await cliente.query(`
-      INSERT INTO hist.persona (vivienda_id, tipo_id, numero_id)
-      SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[])
-    `, [ids, tipos, numeros]);
+      INSERT INTO hist.persona (vivienda_id, tipo_id, numero_id, orden, familia, tipo_familia, integrantes_familia,
+        primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, fecha_nacimiento, sexo, rol_familiar,
+        ocupacion, nivel_educativo, regimen_afiliacion, eapb, pertenencia_etnica, discapacidad)
+      SELECT p.vivienda_id, p.tipo_id, p.numero_id, p.orden, p.familia, p.tipo_familia, p.integrantes_familia,
+             p.primer_nombre, p.segundo_nombre, p.primer_apellido, p.segundo_apellido, p.fecha_nacimiento, p.sexo,
+             p.rol_familiar, p.ocupacion, p.nivel_educativo, p.regimen_afiliacion, p.eapb, p.pertenencia_etnica,
+             string_to_array(p.discapacidad, '|')
+        FROM unnest($1::bigint[], $2::text[], $3::text[], $4::int[], $5::text[], $6::text[], $7::int[],
+                    $8::text[], $9::text[], $10::text[], $11::text[], $12::date[], $13::text[], $14::text[],
+                    $15::text[], $16::text[], $17::text[], $18::text[], $19::text[], $20::text[])
+          AS p(vivienda_id, tipo_id, numero_id, orden, familia, tipo_familia, integrantes_familia,
+               primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, fecha_nacimiento, sexo, rol_familiar,
+               ocupacion, nivel_educativo, regimen_afiliacion, eapb, pertenencia_etnica, discapacidad)
+    `, [ids, tipos, numeros].concat(datosPersona).concat([discapacidades]));
 
     await cliente.query('COMMIT');
     return { cargaId: cargaId, reemplazo: anterior.rowCount > 0, viviendas: insertadas.rowCount, documentos: ids.length };
@@ -392,6 +537,7 @@ function imprimirResumen(archivo, r) {
   console.log('    sin territorio:                    ' + r.sinTerritorio);
   console.log('    sin dirección, punto ni documento: ' + r.ilocalizables);
   console.log('  Documentos para cruzar: ' + r.documentosCruzables + '  · sin documento útil: ' + r.documentosSinCruce);
+  console.log('  Personas con datos para traer a la ficha (RN-233): ' + r.conNombre);
   console.log('  Fechas de visita (por persona): ' + Object.keys(r.fechas).map(function (k) { return k + ' ' + r.fechas[k]; }).join(' · '));
   console.log('  Viviendas por EBS: ' + r.porEquipo.map(function (e) { return e[0] + ' ' + e[1]; }).join(', '));
 }

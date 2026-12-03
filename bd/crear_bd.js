@@ -73,7 +73,10 @@ const SCRIPTS = [
   { archivo: '22_visitas_anteriores.sql', descripcion: 'Familias ya caracterizadas antes: CF según sus visitas anteriores' },
   /* Idempotente. Sólo crea las tablas: las bases de cada mes las carga
      bd/cargar_poblacion_capitada.js. */
-  { archivo: '23_poblacion_capitada.sql', descripcion: 'Población capitada por EAPB (¿Capita con la Red Ladera?)' }
+  { archivo: '23_poblacion_capitada.sql', descripcion: 'Población capitada por EAPB (¿Capita con la Red Ladera?)' },
+  /* La base anterior guarda también los datos que se traen a una ficha nueva
+     (RN-233); se llenan al volver a cargar el Excel con bd/cargar_base_previa.js. */
+  { archivo: '24_base_previa_datos.sql', descripcion: 'Base anterior: datos de personas y viviendas para traer a la ficha' }
 ];
 
 /* Con --migrar se aplican sólo los scripts que no destruyen ni duplican: el
@@ -83,7 +86,7 @@ const DE_MIGRACION = ['02_catalogos_seed.sql', '06_migraciones.sql', '07_anexo_s
   '09_hogar_de_familia.sql', '10_permiso_plan.sql', '11_hora_diligenciamiento.sql', '12_coordinacion_ebs.sql',
   '13_plan_opcional.sql', '14_codigo_cf.sql', '15_portafolio_cups.sql', '16_indices_rendimiento.sql', '17_barrios.sql',
   '18_items_opcionales_anexo.sql', '19_apoyo_ebs.sql', '20_base_previa.sql', '21_segunda_visita.sql', '22_visitas_anteriores.sql',
-  '23_poblacion_capitada.sql'];
+  '23_poblacion_capitada.sql', '24_base_previa_datos.sql'];
 
 /* ---------------------------------------------------------
    1. CONEXIÓN

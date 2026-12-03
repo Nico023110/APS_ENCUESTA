@@ -27,8 +27,10 @@
 
      - Con internet, de la base (api/ficha_completa.js, acción «traer»): la
        visita más reciente, de cualquier EBS (decisión del 2026-12-03; el
-       aviso dice cuando es de otro). De la base 2025 – 1.er sem. 2026, que
-       no guarda datos de las personas, sólo se avisa.
+       aviso dice cuando es de otro): una ficha de la app o una vivienda de
+       la base 2025 – 1.er sem. 2026, de la que se traen la identificación,
+       los datos socioeconómicos y la vivienda (bd/24_base_previa_datos.sql).
+       Una carga de esa base sin esos datos sólo avisa.
      - De las fichas guardadas en este teléfono, que son de quien entró: sin
        internet, o cuando son más recientes que la de la base (aún sin subir).
      Sin internet y sin la visita en el teléfono, se avisa con la copia
@@ -182,7 +184,10 @@
      --------------------------------------------------------- */
 
   function candidatoDeLaBase(traer) {
-    return { fuente: 'base', codigo: traer.codigo, fecha: traer.fecha, equipo: traer.equipo };
+    /* origen: 'app' (una ficha) o 'previa' (una vivienda de la base 2025 –
+       1.er sem. 2026 con los datos de sus personas, desde el 2026-12-03). */
+    return { fuente: 'base', origen: traer.origen === 'previa' ? 'previa' : 'app', codigo: traer.codigo || null,
+      vivienda: traer.vivienda || null, fecha: traer.fecha, equipo: traer.equipo };
   }
 
   function candidatoDelTelefono(ficha) {
@@ -204,7 +209,7 @@
     const local = turno.local || null;
     let candidato = null;
     if (base && local) {
-      if (local.codigoFicha === base.codigo) {
+      if (base.origen !== 'previa' && local.codigoFicha === base.codigo) {
         candidato = local.sincronizada === true ? candidatoDeLaBase(base) : candidatoDelTelefono(local);
       } else {
         candidato = VISITA_ANTERIOR.compararVisitas(local, { fechaDiligenciamiento: base.fecha }) > 0
@@ -298,8 +303,8 @@
     return suyos.indexOf(String(equipo).toUpperCase()) === -1;
   }
 
-  function textoDeVisita(r) {
-    return 'Visita del ' + fechaLegible(r.fecha) +
+  function textoDeVisita(r, deLaBaseAnterior) {
+    return 'Visita del ' + fechaLegible(r.fecha) + (deLaBaseAnterior ? ' (base 2025 – 1.er sem. 2026)' : '') +
       (r.equipo ? ' · ' + r.equipo + (esDeOtroEbs(r.equipo) ? ' (otro EBS)' : '') : '') +
       (r.responsable ? ' · caracterizó ' + r.responsable : '');
   }
@@ -359,7 +364,8 @@
         { fecha: candidato.fecha, equipo: candidato.equipo })
       : turno.ultima;
 
-    c.textos.appendChild(elemento('p', 'previa-resumen__texto visita-anterior__cuando', textoDeVisita(referencia) +
+    c.textos.appendChild(elemento('p', 'previa-resumen__texto visita-anterior__cuando',
+      textoDeVisita(referencia, Boolean(candidato && candidato.origen === 'previa')) +
       (candidato && candidato.fuente === 'telefono' ? ' · guardada en este teléfono' + (candidato.subida ? '' : ', sin subir') : '')));
     const donde = lugarDe(referencia);
     if (donde) c.textos.appendChild(elemento('p', 'previa-resumen__texto visita-anterior__donde', donde));
@@ -418,6 +424,7 @@
     c.textos.appendChild(elemento('p', 'previa-resumen__texto',
       'De la visita del ' + fechaLegible(visita && visita.fecha) +
       (visita && visita.equipo ? ' (' + visita.equipo + (esDeOtroEbs(visita.equipo) ? ', otro EBS' : '') + ')' : '') +
+      (visita && visita.origen === 'previa' ? ', de la base 2025 – 1.er sem. 2026' : '') +
       '. Confírmelos con la persona y actualice lo que cambió: esta es una visita nueva.'));
     c.textos.appendChild(elemento('p', 'visita-anterior__nota', VISITA_ANTERIOR.QUEDA_EN_BLANCO));
     c.textos.appendChild(acciones([entendido(bloque)]));
@@ -455,7 +462,9 @@
     return fetch(RUTA_TRAER, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'traer', codigo: candidato.codigo, documento: documento, alcance: alcance }),
+      body: JSON.stringify(candidato.origen === 'previa'
+        ? { accion: 'traer', origen: 'previa', vivienda: candidato.vivienda, documento: documento, alcance: alcance }
+        : { accion: 'traer', codigo: candidato.codigo, documento: documento, alcance: alcance }),
       /* Lo pide la persona con un botón: con la sesión vencida, sesion.js la
          lleva a entrar de nuevo, como cualquier acción pedida, y la ficha
          queda en el borrador. La consulta del aviso, que nadie pidió, sí va

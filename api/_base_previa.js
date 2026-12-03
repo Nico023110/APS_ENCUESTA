@@ -363,6 +363,111 @@ async function visitaQueSePuedeTraer(db, usuario, documento) {
   return fila ? { codigo: fila.codigo, fecha: fila.fecha, equipo: fila.ebs } : null;
 }
 
+/* La vivienda de la base anterior que se puede traer (decisión del
+   2026-12-03): la más reciente donde está la persona, si la carga ya trae sus
+   datos (bd/24_base_previa_datos.sql). Una base sin esa migración, o una
+   carga anterior a ella, sólo avisa. */
+async function previaQueSePuedeTraer(db, usuario, documento) {
+  if (!roles.puede(usuario.rol, 'ficha.crear')) return null;
+  try {
+    const fila = (await db.query(`
+      SELECT v.id, v.ultima_fecha::text AS fecha, v.ebs_codigo AS ebs
+        FROM hist.persona p
+        JOIN hist.vivienda v ON v.id = p.vivienda_id
+       WHERE p.numero_id = $1 AND p.primer_nombre IS NOT NULL
+       ORDER BY v.ultima_fecha DESC NULLS LAST, v.id DESC
+       LIMIT 1
+    `, [documento])).rows[0];
+    return fila ? { origen: 'previa', vivienda: String(fila.id), fecha: fila.fecha, equipo: fila.ebs } : null;
+  } catch (error) {
+    /* 42703: falta la columna (sin la migración 24); 42P01: falta hist. */
+    if (error && (error.code === '42703' || error.code === '42P01')) return null;
+    throw error;
+  }
+}
+
+function numeroOVacio(valor) {
+  return valor === null || valor === undefined ? null : Number(valor);
+}
+
+/**
+ * Una vivienda de la base anterior con la forma de una ficha (la que arma
+ * api/_ficha_completa.js), para que visita_anterior.js decida qué se trae:
+ * la vivienda, sus familias (por el «número de identificación de la familia»
+ * del Excel) y sus personas con documento. Sólo lo que guarda la migración 24:
+ * identificación, datos socioeconómicos y condiciones de la vivienda.
+ * @returns {Promise<{encuesta:object, numeroAnterior:string}|null>}
+ */
+async function viviendaPreviaComoFicha(db, viviendaId) {
+  const [viviendas, personas] = await Promise.all([
+    db.query(`
+      SELECT id, numero_anterior, territorio, microterritorio, division_territorial, latitud, longitud,
+             punto_referencia, ultima_fecha::text AS fecha, ebs_codigo, telefono, estrato, hogares, habitaciones,
+             tipo_vivienda, material_techo, fuente_agua, disposicion_excretas, aguas_residuales, residuos_solidos
+        FROM hist.vivienda WHERE id = $1
+    `, [viviendaId]),
+    db.query(`
+      SELECT tipo_id, numero_id, orden, familia, tipo_familia, integrantes_familia, primer_nombre, segundo_nombre,
+             primer_apellido, segundo_apellido, to_char(fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento, sexo,
+             rol_familiar, ocupacion, nivel_educativo, regimen_afiliacion, eapb, pertenencia_etnica, discapacidad
+        FROM hist.persona
+       WHERE vivienda_id = $1 AND primer_nombre IS NOT NULL
+       ORDER BY orden NULLS LAST, numero_id
+    `, [viviendaId])
+  ]);
+  const v = viviendas.rows[0];
+  if (!v || personas.rows.length === 0) return null;
+
+  const familias = new Map();
+  personas.rows.forEach(function (p) {
+    const clave = p.familia || '1';
+    if (!familias.has(clave)) {
+      familias.set(clave, { tipoFamilia: p.tipo_familia, declarados: numeroOVacio(p.integrantes_familia), integrantes: [] });
+    }
+    const tipo = p.tipo_id === 'CN' ? 'NV' : (p.tipo_id === 'ND' ? null : p.tipo_id);
+    familias.get(clave).integrantes.push({
+      primerNombre: p.primer_nombre, segundoNombre: p.segundo_nombre,
+      primerApellido: p.primer_apellido, segundoApellido: p.segundo_apellido,
+      tipoId: tipo, numeroId: p.numero_id, fechaNacimiento: p.fecha_nacimiento, sexo: p.sexo,
+      rolFamiliar: p.rol_familiar, ocupacion: p.ocupacion, nivelEducativo: p.nivel_educativo,
+      regimenAfiliacion: p.regimen_afiliacion, eapb: p.eapb, pertenenciaEtnica: p.pertenencia_etnica,
+      discapacidad: p.discapacidad
+    });
+  });
+
+  return {
+    numeroAnterior: v.numero_anterior,
+    encuesta: {
+      codigoFicha: null,
+      fechaDiligenciamiento: v.fecha,
+      equipoSaludId: v.ebs_codigo,
+      territorio: v.territorio,
+      microterritorio: v.microterritorio,
+      divisionTerritorial: v.division_territorial,
+      latitud: numeroOVacio(v.latitud),
+      longitud: numeroOVacio(v.longitud),
+      ubicacionReferencia: v.punto_referencia,
+      telefonoVivienda: v.telefono,
+      estrato: v.estrato,
+      hogaresEnVivienda: v.hogares,
+      habitacionesVivienda: v.habitaciones,
+      tipoVivienda: v.tipo_vivienda,
+      materialTecho: v.material_techo,
+      fuenteAgua: v.fuente_agua,
+      disposicionExcretas: v.disposicion_excretas,
+      aguasResiduales: v.aguas_residuales,
+      residuosSolidos: v.residuos_solidos,
+      familias: Array.from(familias.values()).map(function (f) {
+        return {
+          tipoFamilia: f.tipoFamilia,
+          numeroIntegrantes: Math.max(f.declarados || 0, f.integrantes.length),
+          integrantes: f.integrantes
+        };
+      })
+    }
+  };
+}
+
 /* Del aviso sólo va lo que se pinta: cuándo, dónde y quién. */
 function resumenDelAviso(r) {
   return {
@@ -397,11 +502,15 @@ async function visitaAnterior(db, usuario, cuerpo) {
   if (!permitida) {
     throw new ErrorDeBusqueda('Hizo muchas búsquedas seguidas. Espere unos minutos y vuelva a intentarlo.', 'tope');
   }
-  const [previas, app, traer] = await Promise.all([
-    buscarPrevias(db, b), visitasDeLaApp(db, b), visitaQueSePuedeTraer(db, usuario, b.documento)
+  const [previas, app, deLaAppTraible, deLaBaseTraible] = await Promise.all([
+    buscarPrevias(db, b), visitasDeLaApp(db, b), visitaQueSePuedeTraer(db, usuario, b.documento),
+    previaQueSePuedeTraer(db, usuario, b.documento)
   ]);
   const orden = ordenarResultados(previas.map(function (f) { return deLaPrevia(f, b); }).concat(app.map(deLaApp)), b);
   const ultima = orden.resultados[0] || null;
+  /* La más reciente de las dos; a igual fecha, la de la app (es la vigente). */
+  let traer = deLaAppTraible ? Object.assign({ origen: 'app' }, deLaAppTraible) : null;
+  if (deLaBaseTraible && (!traer || String(deLaBaseTraible.fecha || '') > String(traer.fecha || ''))) traer = deLaBaseTraible;
   if (traer) traer.esLaUltima = !ultima || String(traer.fecha) >= String(ultima.fecha || '');
   return {
     documento: b.documento,
@@ -506,6 +615,6 @@ async function armarCopia(db, usuario) {
 }
 
 module.exports = {
-  prepararBusqueda, buscar, visitaAnterior, armarCopia, ordenarResultados, cajaAlrededor,
+  prepararBusqueda, buscar, visitaAnterior, viviendaPreviaComoFicha, armarCopia, ordenarResultados, cajaAlrededor,
   ErrorDeBusqueda, RADIO_POR_DEFECTO, RADIO_MAXIMO, MAXIMO_RESULTADOS, TOPE_BUSQUEDAS, ESTADOS_VISITA
 };
