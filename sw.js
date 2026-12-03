@@ -98,6 +98,8 @@ const ARCHIVOS = [
   '/campos_ficha.js',
   '/respuestas_ficha.js',
   '/imprimir_ficha.js',
+  '/visita_anterior.js',
+  '/traer_visita.js',
 
   '/iconos/apple-touch-icon.png',
   '/iconos/icono-192.png',

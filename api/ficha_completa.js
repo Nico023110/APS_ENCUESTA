@@ -29,6 +29,22 @@
    petición lleva la marca anti-CSRF. Queda en aud.acceso_sensible con su
    propio grupo («impresion»): así se distingue de abrirla para corregirla.
 
+   POST {accion: 'traer', codigo, documento, alcance}
+   RN-233 — Traer la visita anterior al formulario (traer_visita.js). Al
+   digitar el ítem 63 de una ficha nueva, quien caracteriza acepta traer la
+   visita más reciente de esa persona: sólo ella y su vivienda
+   (alcance 'persona') o toda la visita ('visita'). Sólo sale lo que
+   visita_anterior.js deja traer: ni las mediciones, ni violencias y salud
+   mental, ni orientación y género, ni lo que cambia entre visitas, ni lo
+   propio de cada visita. La recibe quien diligencia fichas, de cualquier
+   EBS: excepción expresa a RN-224.3 (decisión del 2026-12-03), a la que se
+   llega sólo con el código que da la consulta del aviso y el documento
+   exacto de una persona que está en la ficha. Queda en aud.acceso_sensible
+   con su grupo —«prellenado», o «prellenado_otro_ebs» si la ficha no es de
+   su EBS ni de los que apoya, para poder revisar esas entregas aparte—; si
+   no se puede registrar, no se entrega. Tiene el mismo tope que las
+   búsquedas: 40 entregas cada 10 minutos por persona.
+
    POST {accion: 'eliminar', codigo, motivo}
    Sólo el usuario maestro (ficha.eliminar) elimina una ficha de la base, con
    motivo. Se borran la ficha y lo que cuelga de ella —familias de la visita,
@@ -47,6 +63,8 @@ const { requerirSesion } = require('./_auth');
 const { leerFichaCompleta, leerFichasCompletas, nombresDeAcciones } = require('./_ficha_completa');
 const { identificadoresSispro } = require('./_reporte_sispro');
 const roles = require('../roles.js');
+const CRUCE = require('../cruce.js');
+const VISITA_ANTERIOR = require('../visita_anterior.js');
 
 const LARGO_MINIMO_MOTIVO = 10;
 const LARGO_MAXIMO_MOTIVO = 300;
@@ -220,6 +238,75 @@ async function imprimir(req, res, usuario) {
   }
 }
 
+/* RN-233 — Tope de entregas por persona, como el de las búsquedas de
+   «¿Ya fue caracterizada?» (api/_base_previa.js): nadie recorre las fichas
+   a fuerza de pedirlas. El tope y el registro van en una sola ida y vuelta:
+   cuenta lo de la ventana (de su EBS y de otros) y, si cabe, anota esta
+   entrega con su grupo. */
+const TOPE_TRAER = 40;
+const VENTANA_TRAER_MIN = 10;
+const GRUPOS_TRAER = ['prellenado', 'prellenado_otro_ebs'];
+
+async function registrarEntrega(pool, fila, usuario, grupo) {
+  const r = (await pool.query(`
+    WITH recientes AS (
+      SELECT count(*) AS n FROM aud.acceso_sensible
+       WHERE funcionario_id = $2 AND grupo_dato = ANY($5::text[])
+         AND consultado_en > now() - ($3 || ' minutes')::interval
+    ), anotada AS (
+      INSERT INTO aud.acceso_sensible (ficha_id, funcionario_id, grupo_dato)
+      SELECT $1, $2, $6
+       WHERE (SELECT n FROM recientes) < $4
+      RETURNING id
+    )
+    SELECT (SELECT count(*) FROM anotada) AS anotada
+  `, [fila.id, usuario.funcionarioId, String(VENTANA_TRAER_MIN), TOPE_TRAER, GRUPOS_TRAER, grupo])).rows[0];
+  return Number(r && r.anotada) > 0;
+}
+
+/* RN-233 — La visita anterior de una persona, para el formulario. */
+async function traer(req, res, usuario) {
+  if (!roles.puede(usuario.rol, 'ficha.crear')) {
+    return res.status(403).json({ error: 'Su rol no diligencia fichas.', codigo: 'sin_permiso' });
+  }
+
+  const cuerpo = req.body && typeof req.body === 'object' ? req.body : {};
+  const codigo = String(cuerpo.codigo || '').trim();
+  const documento = CRUCE.documentoDeCruce(cuerpo.documento);
+  const alcance = cuerpo.alcance === 'persona' || cuerpo.alcance === 'visita' ? cuerpo.alcance : null;
+  if (!codigo || !documento || !alcance) {
+    return res.status(400).json({ error: 'Faltan la ficha, el documento o qué traer.' });
+  }
+
+  const pool = obtenerPool();
+  try {
+    const fila = await buscarFicha(pool, codigo);
+    if (!fila) return res.status(404).json({ error: 'No existe ninguna ficha con ese código.' });
+
+    const encuesta = await leerFichaCompleta(pool, fila.id);
+    const datos = encuesta ? VISITA_ANTERIOR.extraer(encuesta, documento, alcance) : null;
+    if (!datos) return res.status(404).json({ error: 'Esa persona no está en la ficha.' });
+
+    /* De otro EBS se puede (excepción a RN-224.3), pero se anota aparte. La
+       coordinación y el maestro leen todas las fichas: para ellos no es otro. */
+    const deOtroEbs = roles.alcanceDeLectura(usuario.rol) !== 'todas' &&
+      !roles.esDeSuEquipo(usuario, { equipoSaludId: Number(fila.equipo_salud_id) });
+
+    /* Sin registro no se entrega: si la auditoría falla, va al catch. */
+    if (!await registrarEntrega(pool, fila, usuario, deOtroEbs ? 'prellenado_otro_ebs' : 'prellenado')) {
+      return res.status(429).json({ error: 'Trajo muchas visitas seguidas. Espere unos minutos y vuelva a intentarlo.', codigo: 'tope' });
+    }
+
+    return res.status(200).json({
+      visita: { codigo: encuesta.codigoFicha, fecha: encuesta.fechaDiligenciamiento, equipo: encuesta.equipoSaludId },
+      datos: datos
+    });
+  } catch (error) {
+    console.error('Error al traer la visita anterior:', error.message);
+    return res.status(500).json({ error: 'No fue posible traer la visita anterior.' });
+  }
+}
+
 async function eliminar(req, res, usuario) {
   if (!roles.puede(usuario.rol, 'ficha.eliminar')) {
     return res.status(403).json({ error: 'Sólo el usuario maestro puede eliminar una ficha.', codigo: 'sin_permiso' });
@@ -309,6 +396,7 @@ module.exports = async (req, res) => {
 
   const accion = req.body && typeof req.body === 'object' ? String(req.body.accion || '') : '';
   if (accion === 'imprimir') return imprimir(req, res, usuario);
+  if (accion === 'traer') return traer(req, res, usuario);
   if (accion === 'eliminar') return eliminar(req, res, usuario);
   return res.status(400).json({ error: 'Acción desconocida.' });
 };

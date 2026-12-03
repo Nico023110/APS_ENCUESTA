@@ -149,6 +149,18 @@ Consecuencias en la interfaz:
   `aud.acceso_sensible` con el grupo `impresion`, y sin ese registro no se
   entrega. La ficha que no ha subido la imprime quien la capturó, desde su
   equipo y sin pasar por el servidor.
+- **Traer la visita anterior** (RN‑233): al digitar el ítem 63 en una ficha
+  nueva, quien diligencia fichas (`ficha.crear`: profesional, técnico,
+  coordinación y maestro) recibe la visita más reciente de esa persona,
+  **de cualquier EBS** —excepción expresa a RN‑224.3, decidida el
+  03/12/2026—, sin lo que queda en blanco (mediciones, violencias y salud
+  mental, orientación y género, lo que cambia entre visitas y lo propio de
+  cada visita). Sólo se llega con el documento exacto de la persona. No hay
+  un permiso aparte: lo decide `/api/ficha_completa` (acción `traer`, POST),
+  con tope de 40 entregas cada 10 minutos, y cada entrega queda en
+  `aud.acceso_sensible` con el grupo `prellenado`, o `prellenado_otro_ebs`
+  cuando la ficha no es de su EBS ni de uno que apoya; sin ese registro no
+  se entrega. El administrador no diligencia fichas y no la recibe.
 - **Corregir** una ficha que ya está en la base es de la coordinación, el
   administrador y el maestro. El personal asistencial la corrige sólo con una
   **autorización vigente** sobre esa ficha; sin ella el botón aparece

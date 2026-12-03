@@ -676,6 +676,24 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 .previa-fuente { margin: 0; font-size: var(--fs-small); line-height: 1.5; color: var(--ink-500); }
 .previa-fuente--copia { color: var(--warn-700); }
 
+/* RN-233 — Traer la visita anterior (traer_visita.js): el aviso va dentro del
+   bloque de la persona, justo bajo el ítem 63, con la anatomía del resumen de
+   «¿Ya fue caracterizada?»: ámbar avisa (no es un error) y verde dice que ya
+   se trajo. «Traer sus datos» es la acción principal; «Seguir en blanco», la
+   más callada. Bajo 520 px los botones van uno debajo de otro, a lo ancho. */
+.visita-anterior { margin: var(--s-3) 0 var(--s-4); }
+.visita-anterior__aviso .previa-resumen__textos { gap: var(--s-1); }
+.visita-anterior__cuando { font-weight: 600; color: var(--ink-800); }
+.visita-anterior__acciones { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.visita-anterior__acciones .btn { min-height: 44px; }
+.visita-anterior__no { background: transparent; box-shadow: none; color: var(--ink-600); }
+.visita-anterior__nota { margin: var(--s-1) 0 0; font-size: var(--fs-small); line-height: 1.5; color: var(--ink-500); }
+.visita-anterior__error { margin: var(--s-1) 0 0; font-size: var(--fs-small); line-height: 1.5; font-weight: 600; color: var(--alert-700); }
+.visita-anterior[aria-busy="true"] { cursor: progress; }
+@media (max-width: 520px) {
+  .visita-anterior__acciones .btn { flex: 1 1 100%; }
+}
+
 .previa-copia {
   display: flex;
   flex-wrap: wrap;
