@@ -26,12 +26,17 @@
 
    armarCopia: toda la base, para buscar sin señal (base_previa.js la guarda
    cifrada con la bóveda).
+
+   visitaAnterior: lo mismo que buscar por documento, pero desde el ítem 63
+   de una ficha nueva (RN-233, traer_visita.js): además del aviso, dice cuál
+   visita de la app se puede traer al formulario.
    ========================================================================= */
 
 'use strict';
 
 const path = require('path');
 const CRUCE = require(path.join(__dirname, '..', 'cruce.js'));
+const roles = require(path.join(__dirname, '..', 'roles.js'));
 
 const RADIO_POR_DEFECTO = 30;     // metros: la casa y las de al lado
 const RADIO_MAXIMO = 100;
@@ -292,8 +297,10 @@ function ordenarResultados(resultados, b) {
 }
 
 /* El tope y el registro van en una sola ida y vuelta: cuenta lo de la
-   ventana y, si cabe, anota esta búsqueda. */
-async function anotarBusqueda(db, usuario, b) {
+   ventana y, si cabe, anota esta búsqueda. `campo` dice desde dónde se
+   buscó: el buscador de Inicio (buscar_documento…) o el ítem 63 de una ficha
+   (ficha_documento); el tope es uno solo para las dos. */
+async function anotarBusqueda(db, usuario, b, campo) {
   const valor = b.modo === 'documento' ? b.documento : b.modo === 'direccion' ? b.clave : 'radio ' + b.radio + ' m';
   const r = (await db.query(`
     WITH recientes AS (
@@ -307,7 +314,7 @@ async function anotarBusqueda(db, usuario, b) {
       RETURNING id
     )
     SELECT (SELECT n FROM recientes) AS n, (SELECT count(*) FROM anotada) AS anotada
-  `, [usuario.funcionarioId, ENTIDAD_AUDITORIA, String(VENTANA_TOPE_MIN), 'buscar_' + b.modo, valor,
+  `, [usuario.funcionarioId, ENTIDAD_AUDITORIA, String(VENTANA_TOPE_MIN), campo || 'buscar_' + b.modo, valor,
     b.punto ? b.punto.latitud : null, b.punto ? b.punto.longitud : null, TOPE_BUSQUEDAS])).rows[0];
   return Number(r.anotada) > 0;
 }
@@ -329,6 +336,80 @@ async function buscar(db, usuario, cuerpo) {
     buscado: b.modo === 'documento' ? b.documento : b.modo === 'direccion' ? b.clave : null,
     radio: b.radio || null
   }, ordenarResultados(juntas, b));
+}
+
+/* ---------- Desde el ítem 63 de una ficha nueva (RN-233) ---------- */
+
+/* La visita de la app que se puede traer al formulario: la más reciente en
+   que está la persona, de cualquier EBS. Excepción expresa a RN-224.3
+   (decisión del 2026-12-03: «así no sea de su mismo EBS»; el 2026-12-02 era
+   sólo de su EBS): se llega a ella sólo con el documento exacto de la
+   persona, lo sensible no viaja (visita_anterior.js) y cada entrega queda en
+   la auditoría con su tope (api/ficha_completa.js). Sólo para quien
+   diligencia fichas: el formulario es suyo. */
+async function visitaQueSePuedeTraer(db, usuario, documento) {
+  if (!roles.puede(usuario.rol, 'ficha.crear')) return null;
+  const fila = (await db.query(`
+    SELECT f.codigo, f.fecha_diligenciamiento::text AS fecha, e.codigo AS ebs
+      FROM aps.persona p
+      JOIN aps.integrante i     ON i.persona_id = p.id
+      JOIN aps.familia_ficha ff ON ff.id = i.familia_ficha_id
+      JOIN aps.ficha f          ON f.id = ff.ficha_id
+      JOIN aps.equipo_salud e   ON e.id = f.equipo_salud_id
+     WHERE upper(p.numero_id) = $1
+     ORDER BY f.fecha_diligenciamiento DESC, f.id DESC
+     LIMIT 1
+  `, [documento])).rows[0];
+  return fila ? { codigo: fila.codigo, fecha: fila.fecha, equipo: fila.ebs } : null;
+}
+
+/* Del aviso sólo va lo que se pinta: cuándo, dónde y quién. */
+function resumenDelAviso(r) {
+  return {
+    origen: r.origen,
+    fecha: r.fecha,
+    equipo: r.equipo,
+    equipoNombre: r.equipoNombre,
+    responsable: r.responsable,
+    territorio: r.territorio,
+    microterritorio: r.microterritorio,
+    lugar: r.lugar,
+    direccion: r.direccion
+  };
+}
+
+/**
+ * Al digitar el ítem 63 de una ficha nueva: ¿la persona ya fue
+ * caracterizada? Busca como el buscador de Inicio por documento —en la base
+ * anterior y en la app, con el mismo tope y la misma auditoría— y además dice
+ * qué visita de la app se puede traer al formulario.
+ * @returns {Promise<{documento, total, ultima, traer, motivo}>}
+ *   ultima  la caracterización más reciente, de cualquier EBS (el aviso)
+ *   traer   { codigo, fecha, equipo, esLaUltima } o null
+ *   motivo  por qué no se trae: 'base_previa' (sólo está en la base anterior,
+ *           que no guarda datos de las personas) o 'sin_permiso' (no
+ *           diligencia fichas)
+ * @throws ErrorDeBusqueda (codigo 'tope' si pasó el tope).
+ */
+async function visitaAnterior(db, usuario, cuerpo) {
+  const b = prepararBusqueda({ modo: 'documento', documento: cuerpo && cuerpo.documento });
+  const permitida = await anotarBusqueda(db, usuario, b, 'ficha_documento');
+  if (!permitida) {
+    throw new ErrorDeBusqueda('Hizo muchas búsquedas seguidas. Espere unos minutos y vuelva a intentarlo.', 'tope');
+  }
+  const [previas, app, traer] = await Promise.all([
+    buscarPrevias(db, b), visitasDeLaApp(db, b), visitaQueSePuedeTraer(db, usuario, b.documento)
+  ]);
+  const orden = ordenarResultados(previas.map(function (f) { return deLaPrevia(f, b); }).concat(app.map(deLaApp)), b);
+  const ultima = orden.resultados[0] || null;
+  if (traer) traer.esLaUltima = !ultima || String(traer.fecha) >= String(ultima.fecha || '');
+  return {
+    documento: b.documento,
+    total: orden.total,
+    ultima: ultima ? resumenDelAviso(ultima) : null,
+    traer: traer,
+    motivo: traer || !ultima ? null : (app.length > 0 ? 'sin_permiso' : 'base_previa')
+  };
 }
 
 /* ---------- Copia para buscar sin señal ---------- */
@@ -425,6 +506,6 @@ async function armarCopia(db, usuario) {
 }
 
 module.exports = {
-  prepararBusqueda, buscar, armarCopia, ordenarResultados, cajaAlrededor,
+  prepararBusqueda, buscar, visitaAnterior, armarCopia, ordenarResultados, cajaAlrededor,
   ErrorDeBusqueda, RADIO_POR_DEFECTO, RADIO_MAXIMO, MAXIMO_RESULTADOS, TOPE_BUSQUEDAS, ESTADOS_VISITA
 };

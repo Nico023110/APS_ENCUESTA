@@ -7,6 +7,9 @@
      { accion: 'buscar', modo: 'cercania', latitud, longitud, radio? }
      { accion: 'copia' }   las viviendas de los territorios de sus EBS, para
                            buscar sin señal (el teléfono las guarda cifradas)
+     { accion: 'visita_anterior', documento: '1143…' }
+                           desde el ítem 63 de una ficha nueva (RN-233): el
+                           aviso y qué visita de la app se puede traer
 
    Busca en la base anterior a la app (2025 – primer semestre de 2026) y en
    las fichas de la app. La lógica, el tope y la auditoría están en
@@ -33,6 +36,9 @@ module.exports = async (req, res) => {
   try {
     if (cuerpo.accion === 'buscar') {
       return res.status(200).json(await base.buscar(obtenerPool(), usuario, cuerpo));
+    }
+    if (cuerpo.accion === 'visita_anterior') {
+      return res.status(200).json(await base.visitaAnterior(obtenerPool(), usuario, cuerpo));
     }
     if (cuerpo.accion === 'copia') {
       return res.status(200).json(await base.armarCopia(obtenerPool(), usuario));

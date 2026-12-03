@@ -19,6 +19,10 @@
 
    Lo que se pinta viene del servidor o de la copia: siempre con textContent.
 
+   El formulario hace la misma consulta al digitar el ítem 63 de una ficha
+   nueva (consultarPersona, RN-233, traer_visita.js): el servidor dice además
+   qué visita de la app se puede traer; la copia, sin señal, sólo avisa.
+
    Depende de: cruce.js, sesion.js (SESION y fetch con cabecera anti-CSRF),
    boveda.js (BOVEDA).
    ========================================================================= */
@@ -330,6 +334,63 @@
     });
   }
 
+  /* ---------------------------------------------------------
+     2b. DESDE EL FORMULARIO (ítem 63, RN-233)
+     --------------------------------------------------------- */
+
+  function personaEnCopia(b) {
+    return abrirCopia().then(function (c) {
+      if (!c) return { fuente: 'sin_copia', total: 0, ultima: null, traer: null, motivo: 'sin_internet' };
+      const r = buscarEnCopia(c, b);
+      return {
+        fuente: 'copia',
+        copia: c.meta,
+        total: r.total,
+        ultima: r.resultados[0] || null,
+        traer: null,
+        motivo: 'sin_internet'
+      };
+    });
+  }
+
+  /**
+   * ¿La persona del ítem 63 ya fue caracterizada? (traer_visita.js). Con
+   * internet pregunta al servidor, que además dice qué visita de la app se
+   * puede traer; sin internet, o si no responde, busca en la copia del
+   * teléfono, que sólo sabe avisar. La pregunta la hace el formulario, no la
+   * persona: va en segundo plano y con la sesión vencida no la saca al acceso
+   * a mitad de una ficha.
+   * @returns {Promise<object|null>} null si no hay qué preguntar.
+   */
+  function consultarPersona(texto) {
+    const documento = CRUCE.documentoDeCruce(texto);
+    if (!documento || !puedeBuscar()) return Promise.resolve(null);
+    const b = { modo: 'documento', documento: documento };
+    if (navigator.onLine === false) return personaEnCopia(b);
+
+    const control = typeof AbortController === 'function' ? new AbortController() : null;
+    const tope = control ? setTimeout(function () { control.abort(); }, ESPERA_BUSQUEDA_MS) : null;
+    return fetch(RUTA, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accion: 'visita_anterior', documento: documento }),
+      signal: control ? control.signal : undefined,
+      segundoPlano: true
+    }).then(function (respuesta) {
+      clearTimeout(tope);
+      return respuesta.json().catch(function () { return {}; }).then(function (datos) {
+        if (respuesta.ok) return Object.assign({ fuente: 'servidor' }, datos);
+        /* El tope se dice; lo demás (sin sesión, sin base, sin red) pasa a la
+           copia del teléfono. */
+        if (respuesta.status === 429) return { fuente: 'servidor', error: datos.error || 'Hizo muchas búsquedas seguidas.' };
+        return personaEnCopia(b);
+      });
+    }, function () {
+      clearTimeout(tope);
+      return personaEnCopia(b);
+    });
+  }
+
   function ubicacionActual() {
     return new Promise(function (resolver, rechazar) {
       if (!navigator.geolocation) { rechazar(new ErrorVisible('Este teléfono no da su ubicación.')); return; }
@@ -634,6 +695,7 @@
 
   window.BASE_PREVIA = {
     actualizarCopia: actualizarCopia,
+    consultarPersona: consultarPersona,
     _paraPruebas: {
       prepararBusqueda: prepararBusqueda,
       buscarEnCopia: buscarEnCopia,
