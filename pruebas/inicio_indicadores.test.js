@@ -1,5 +1,7 @@
-/* Prueba de los indicadores de Inicio: las viviendas por territorio y las
-   fichas que requieren atención.
+/* Prueba de los indicadores de Inicio: las viviendas y las fichas que
+   requieren atención. Las viviendas por territorio pasaron a Productividad
+   el 04/12/2026 (productividad_vista.test.js); en su lugar va la población
+   por EAPB (poblacion_eapb.test.js).
    Monta la aplicación completa en jsdom con fichas en el dispositivo y otras
    que sólo están en la base, y comprueba que:
      - una vivienda visitada dos veces cuenta una vez, con su última visita;
@@ -128,11 +130,6 @@ function montar(locales, filas) {
   const ind = app.api.calcularIndicadores(app.api.obtenerEncuestasParaMostrar());
   check('5 fichas registradas', ind.totalEncuestas === 5, ind.totalEncuestas);
   check('4 viviendas: NUV0007 visitada dos veces cuenta una', ind.viviendas === 4, ind.viviendas);
-  check('Territorios ordenados por viviendas: T49 (3) y T53 (1)',
-    ind.territorios.map((t) => t.codigo + ':' + t.viviendas).join(',') === 'T49:3,T53:1',
-    JSON.stringify(ind.territorios));
-  check('  T49 suma 3 + 2 + 1 familias: las de la base llegan como texto y se suman como número',
-    ind.territorios[0].familias === 6, ind.territorios[0].familias);
 
   check('Atención por ficha: 1 situación inminente', ind.situacionesInminentes === 1, ind.situacionesInminentes);
   check('  1 con hacinamiento', ind.conHacinamiento === 1, ind.conHacinamiento);
@@ -142,13 +139,9 @@ function montar(locales, filas) {
   check('La población caracterizada no está en Inicio: en su lugar va ¿Capita con la Red Ladera?',
     app.doc.querySelectorAll('#view-inicio .cadena').length === 0 && Boolean($('#view-inicio #panelCapita')));
 
-  const barras = app.doc.querySelectorAll('#barrasTerritorio .barra');
-  check('Una barra por territorio', barras.length === 2, barras.length);
-  check('  la mayor llena el carril y la otra a un tercio',
-    /--proporcion: 1\.0000/.test(barras[0].getAttribute('style')) && /--proporcion: 0\.3333/.test(barras[1].getAttribute('style')),
-    barras[0].getAttribute('style') + ' | ' + barras[1].getAttribute('style'));
-  check('  con sus cifras escritas', /3 viviendas · 6 familias/.test(barras[0].textContent), barras[0].textContent);
-  check('Nota del panel: «2 territorios»', $('#notaTerritorios').textContent === '2 territorios');
+  check('Las viviendas por territorio ya no están en Inicio: en su lugar va «Población por EAPB»',
+    !$('#barrasTerritorio') && !$('#view-inicio .territorios') && Boolean($('#view-inicio #panelEapb')) &&
+    $('#panelCapita').nextElementSibling.id === 'panelEapb');
 
   check('Situación inminente en alerta', $('#atencionInminente').classList.contains('atencion__fila--alerta'));
   check('Plan pendiente en aviso', $('#atencionPlan').classList.contains('atencion__fila--aviso'));
@@ -182,8 +175,7 @@ function montar(locales, filas) {
   await vacia.api.refrescarFichasDelServidor();
   vacia.api.renderizarInicio();
   const $v = (s) => vacia.doc.querySelector(s);
-  check('El panel de territorios explica qué va a aparecer', Boolean($v('#barrasTerritorio .barras__vacio')));
-  check('  y las filas de atención en cero, sin estado',
+  check('Las filas de atención en cero, sin estado',
     !vacia.doc.querySelector('.atencion__fila--alerta, .atencion__fila--aviso'));
 
   console.log('\n=== 5. Miles con punto ===');
@@ -194,8 +186,6 @@ function montar(locales, filas) {
   grande.api.renderizarInicio();
   const total = grande.doc.getElementById('totalFichas').textContent;
   check('1284 fichas se escriben 1.284', total === '1.284', total);
-  const viviendas = grande.doc.querySelector('#barrasTerritorio .barra strong').textContent;
-  check('  y también las viviendas del territorio', viviendas === '1.284', viviendas);
 
   console.log('\n=== 6. Historial por fecha y de 20 en 20 ===');
   /* 45 fichas de la base caracterizadas en días distintos: hoy, ayer y hace

@@ -8,14 +8,16 @@
    entre «Mi productividad» y «Mi EBS», sin agrupar ni filtrar por persona
    (el servidor lo hace cumplir).
 
-   Pide a /api/productividad las cuentas de un período agrupadas por EBS,
-   comuna, territorio, barrio, persona o fecha, con filtros de EBS, comuna y
-   persona, y pinta:
+   Pide a /api/productividad las cuentas de un período agrupadas por
+   territorio (lo primero que se ve), EBS, comuna, barrio, persona o fecha,
+   con filtros de EBS, comuna y persona, y pinta:
      - las cifras del período (fichas, viviendas, hogares, familias,
        personas, días con actividad, promedio por día, plan pendiente);
      - las fichas por día (o por semana, si el período es largo);
-     - la tabla del agrupamiento, ordenable, con quienes no tienen fichas en
-       cero y apagados;
+     - por territorio, el gráfico «Viviendas por territorio» (el que estaba
+       en Inicio hasta el 04/12/2026), con «Tabla» para ver la tabla;
+     - por lo demás, la tabla del agrupamiento, ordenable, con quienes no
+       tienen fichas en cero y apagados;
    y descarga lo mismo como CSV para Excel.
 
    Todo lo que viene del servidor se pinta con textContent.
@@ -61,6 +63,12 @@
 
   let ultimo = null;
   let orden = null;
+  /* Por territorio: gráfico o tabla, y si se ven todos los territorios. Se
+     conservan al cambiar el período o los filtros. */
+  let territorioEnTabla = false;
+  let territoriosCompletos = false;
+  /* Las barras crecen sólo cuando llegan datos, no al reordenar o alternar. */
+  let crecerBarras = false;
   /* Lo escrito en el buscador de la tabla: se conserva al reordenar y al
      cambiar los filtros. */
   let busquedaTabla = '';
@@ -606,25 +614,10 @@
     });
   }
 
-  function pintarTabla(destino, datos) {
-    const bloque = elemento('section', 'productividad__bloque');
-    const nombreGrupo = AGRUPACIONES[datos.agrupar];
-    const cabeceraTabla = elemento('div', 'productividad__cabecera-tabla');
-    const titulo = elemento('h3', 'reporte__subtitulo', 'Por ' + (nombreGrupo === 'EBS' ? nombreGrupo : nombreGrupo.toLowerCase()));
-    const conCeros = datos.filas.filter(function (f) { return f.fichas === 0; }).length;
-    if (conCeros) {
-      titulo.appendChild(elemento('span', 'productividad__ceros',
-        cantidad(conCeros) + ' sin fichas en el período'));
-    }
-    cabeceraTabla.appendChild(titulo);
-    bloque.appendChild(cabeceraTabla);
-
-    if (datos.filas.length === 0) {
-      bloque.appendChild(elemento('p', 'productividad__vacio', 'No hay nada que mostrar con estos filtros.'));
-      destino.appendChild(bloque);
-      return;
-    }
-
+  /* La tabla del agrupamiento y su buscador. El buscador oculta las filas
+     que no coinciden mientras se escribe, sin volver a pedir nada; las
+     cifras de arriba y la descarga siguen siendo del reporte completo. */
+  function armarTabla(datos) {
     const filas = ordenarFilas(datos.filas, datos.agrupar);
     const maximo = filas.reduce(function (m, f) { return Math.max(m, f.fichas); }, 0) || 1;
     const o = orden || {};
@@ -696,12 +689,7 @@
     cuerpo.appendChild(sinCoincidencias);
     tabla.appendChild(cuerpo);
     envoltura.appendChild(tabla);
-    bloque.appendChild(envoltura);
-    destino.appendChild(bloque);
 
-    /* Buscador de la tabla: oculta las filas que no coinciden mientras se
-       escribe, sin volver a pedir nada. Las cifras de arriba y la descarga
-       siguen siendo del reporte completo. */
     const buscador = elemento('label', 'productividad__buscador');
     buscador.appendChild(elemento('i', 'ph ph-magnifying-glass')).setAttribute('aria-hidden', 'true');
     const caja = elemento('input');
@@ -716,7 +704,6 @@
     const cuenta = elemento('span', 'productividad__cuenta');
     cuenta.setAttribute('aria-live', 'polite');
     buscador.appendChild(cuenta);
-    cabeceraTabla.appendChild(buscador);
 
     const filasDeDatos = Array.from(cuerpo.querySelectorAll('tr[data-texto]'));
     function filtrarFilas() {
@@ -733,6 +720,153 @@
     }
     caja.addEventListener('input', filtrarFilas);
     filtrarFilas();
+
+    return { envoltura: envoltura, buscador: buscador };
+  }
+
+  function pintarTabla(destino, datos) {
+    const bloque = elemento('section', 'productividad__bloque');
+    const nombreGrupo = AGRUPACIONES[datos.agrupar];
+    const cabeceraTabla = elemento('div', 'productividad__cabecera-tabla');
+    const titulo = elemento('h3', 'reporte__subtitulo', 'Por ' + (nombreGrupo === 'EBS' ? nombreGrupo : nombreGrupo.toLowerCase()));
+    const conCeros = datos.filas.filter(function (f) { return f.fichas === 0; }).length;
+    if (conCeros) {
+      titulo.appendChild(elemento('span', 'productividad__ceros',
+        cantidad(conCeros) + ' sin fichas en el período'));
+    }
+    cabeceraTabla.appendChild(titulo);
+    bloque.appendChild(cabeceraTabla);
+
+    if (datos.filas.length === 0) {
+      bloque.appendChild(elemento('p', 'productividad__vacio', 'No hay nada que mostrar con estos filtros.'));
+      destino.appendChild(bloque);
+      return;
+    }
+
+    const tabla = armarTabla(datos);
+    cabeceraTabla.appendChild(tabla.buscador);
+    bloque.appendChild(tabla.envoltura);
+    destino.appendChild(bloque);
+  }
+
+  /* ---------------------------------------------------------
+     Por territorio: el gráfico de barras
+     ---------------------------------------------------------
+     Lo que antes estaba en Inicio (decisión del 04/12/2026), ahora del
+     período y los filtros: una barra por territorio, con las viviendas
+     visitadas y sus familias. Una sola serie, así que no lleva leyenda: el
+     título dice qué se mide y cada barra lleva su cifra escrita. Las barras
+     se miden contra el territorio con más viviendas. «Tabla» cambia el
+     gráfico por la tabla del agrupamiento (con su buscador), que trae
+     también hogares, personas, días y plan pendiente. */
+
+  const TERRITORIOS_VISIBLES = 8;
+
+  /* «T78 · El Hormiguero 1 (rural)» → código y nombre por separado. */
+  function partesDeTerritorio(codigo) {
+    const etiqueta = typeof etiquetaTerritorio === 'function' ? etiquetaTerritorio(codigo) : codigo;
+    const corte = etiqueta.indexOf(' · ');
+    return { codigo: codigo, nombre: corte === -1 ? '' : etiqueta.slice(corte + 3) };
+  }
+
+  function barraDeTerritorio(f, i, maximo) {
+    const li = elemento('li', 'barra' + (f.clave ? '' : ' is-apagada'));
+    li.style.setProperty('--proporcion', (f.viviendas / maximo).toFixed(4));
+    li.style.setProperty('--orden', String(i));
+    const nombre = elemento('span', 'barra__nombre');
+    if (f.clave) {
+      const partes = partesDeTerritorio(f.clave);
+      nombre.appendChild(elemento('span', 'barra__codigo', partes.codigo));
+      nombre.appendChild(document.createTextNode(partes.nombre || f.detalle || ''));
+    } else {
+      nombre.textContent = 'Sin territorio';
+    }
+    li.appendChild(nombre);
+    const cifras = elemento('span', 'barra__cifras');
+    cifras.appendChild(elemento('strong', null, cantidad(f.viviendas)));
+    cifras.appendChild(document.createTextNode(' ' + (f.viviendas === 1 ? 'vivienda' : 'viviendas')));
+    cifras.appendChild(elemento('span', 'barra__secundaria', ' · ' + cantidad(f.familias) + ' ' + (f.familias === 1 ? 'familia' : 'familias')));
+    li.appendChild(cifras);
+    const carril = elemento('span', 'barra__carril');
+    carril.setAttribute('aria-hidden', 'true');
+    carril.appendChild(elemento('span', 'barra__relleno'));
+    li.appendChild(carril);
+    return li;
+  }
+
+  function graficoDeTerritorios(datos) {
+    /* De más a menos viviendas; lo que no tiene territorio, al final. */
+    const filas = datos.filas.filter(function (f) { return f.viviendas > 0; }).sort(function (a, b) {
+      return (!a.clave) - (!b.clave) || b.viviendas - a.viviendas || b.familias - a.familias ||
+        String(a.clave).localeCompare(String(b.clave), 'es', { numeric: true });
+    });
+    const caja = elemento('div', 'productividad__territorios');
+    const lista = elemento('ul', 'barras' + (crecerBarras ? ' barras--crece' : ''));
+    const maximo = filas.reduce(function (m, f) { return Math.max(m, f.viviendas); }, 0) || 1;
+    const visibles = territoriosCompletos ? filas : filas.slice(0, TERRITORIOS_VISIBLES);
+    visibles.forEach(function (f, i) { lista.appendChild(barraDeTerritorio(f, i, maximo)); });
+    caja.appendChild(lista);
+
+    if (filas.length > TERRITORIOS_VISIBLES) {
+      const mas = elemento('button', 'tablero-filtros__quitar productividad__mas');
+      mas.type = 'button';
+      mas.setAttribute('aria-expanded', territoriosCompletos ? 'true' : 'false');
+      mas.appendChild(elemento('i', 'ph ' + (territoriosCompletos ? 'ph-caret-up' : 'ph-caret-down'))).setAttribute('aria-hidden', 'true');
+      mas.appendChild(elemento('span', null, territoriosCompletos
+        ? 'Ver sólo los ' + TERRITORIOS_VISIBLES + ' con más viviendas'
+        : 'Ver los ' + cantidad(filas.filter(function (f) { return f.clave; }).length) + ' territorios'));
+      mas.addEventListener('click', function () {
+        territoriosCompletos = !territoriosCompletos;
+        pintar(ultimo);
+        const nuevo = $('productividadResultado').querySelector('.productividad__mas');
+        if (nuevo) nuevo.focus();
+      });
+      caja.appendChild(mas);
+    }
+    return caja;
+  }
+
+  function pintarTerritorios(destino, datos) {
+    const bloque = elemento('section', 'productividad__bloque');
+    const cabecera = elemento('div', 'productividad__cabecera-tabla');
+    const titulo = elemento('h3', 'reporte__subtitulo', territorioEnTabla ? 'Por territorio' : 'Viviendas por territorio');
+    cabecera.appendChild(titulo);
+    bloque.appendChild(cabecera);
+
+    if (datos.filas.length === 0) {
+      bloque.appendChild(elemento('p', 'productividad__vacio', 'No hay viviendas visitadas con estos filtros.'));
+      destino.appendChild(bloque);
+      return;
+    }
+
+    const conTerritorio = datos.filas.filter(function (f) { return f.clave && f.viviendas > 0; }).length;
+    titulo.appendChild(elemento('span', 'productividad__cuantos',
+      cantidad(conTerritorio) + (conTerritorio === 1 ? ' territorio' : ' territorios')));
+
+    const acciones = elemento('div', 'productividad__acciones');
+    const tabla = armarTabla(datos);
+    tabla.buscador.hidden = !territorioEnTabla;
+    acciones.appendChild(tabla.buscador);
+    /* El mismo botón «Tabla» de los paneles del tablero de población. */
+    const alternar = elemento('button', 'tpanel__alternar');
+    alternar.type = 'button';
+    alternar.id = 'productividadAlternarTerritorio';
+    alternar.setAttribute('aria-pressed', territorioEnTabla ? 'true' : 'false');
+    alternar.setAttribute('aria-label', 'Ver «Viviendas por territorio» como ' + (territorioEnTabla ? 'gráfico' : 'tabla'));
+    alternar.appendChild(elemento('i', 'ph ' + (territorioEnTabla ? 'ph-chart-bar' : 'ph-table'))).setAttribute('aria-hidden', 'true');
+    alternar.appendChild(elemento('span', null, territorioEnTabla ? 'Gráfico' : 'Tabla'));
+    alternar.addEventListener('click', function () {
+      territorioEnTabla = !territorioEnTabla;
+      pintar(ultimo);
+      const nuevo = $('productividadAlternarTerritorio');
+      if (nuevo) nuevo.focus();
+    });
+    acciones.appendChild(alternar);
+    cabecera.appendChild(acciones);
+
+    if (territorioEnTabla) bloque.appendChild(tabla.envoltura);
+    else bloque.appendChild(graficoDeTerritorios(datos));
+    destino.appendChild(bloque);
   }
 
   /* ---------------------------------------------------------
@@ -761,7 +895,9 @@
     destino.appendChild(elemento('p', 'productividad__alcance', describirFiltros(datos)));
     pintarCifras(destino, datos.totales);
     pintarGrafico(destino, datos);
-    pintarTabla(destino, datos);
+    if (datos.agrupar === 'territorio') pintarTerritorios(destino, datos);
+    else pintarTabla(destino, datos);
+    crecerBarras = false;
     destino.hidden = false;
     $('btnProductividadDescargar').hidden = false;
   }
@@ -781,6 +917,7 @@
       if (!respuesta.ok) throw new Error(cuerpo.error || 'HTTP ' + respuesta.status);
       if (!ultimo || ultimo.agrupar !== cuerpo.agrupar) orden = null;
       ultimo = cuerpo;
+      crecerBarras = true;
       pintarOpciones(cuerpo.opciones);
       pintar(cuerpo);
     } catch (error) {
@@ -852,7 +989,7 @@
   function abrirVista() {
     if (!puedeVer()) return;
     cambiarVista('productividad');
-    /* La primera vez se genera sola, con el mes en curso por EBS. */
+    /* La primera vez se genera sola, con el mes en curso por territorio. */
     if (!ultimo) generar();
   }
 

@@ -4,6 +4,10 @@
    POST /api/poblacion_capitada
      { accion: 'consultar', documento: '1143…' }
      { accion: 'bases' }   de qué EAPB y de qué mes son las bases cargadas
+     { accion: 'por_eapb' } la población caracterizada por EAPB y cuánta
+                            capita (RN-234), de las fichas que el usuario
+                            ve: las de sus EBS, o todas si su rol las ve
+                            todas (RN-224.3, como el historial). Sólo cuentas.
 
    Consulta directo en la base de datos (esquema cap). La lógica, el tope y
    la auditoría están en api/_poblacion_capitada.js. Por POST: la cabecera
@@ -16,6 +20,7 @@
 const { obtenerPool } = require('./_db');
 const { requerirSesion } = require('./_auth');
 const capitada = require('./_poblacion_capitada');
+const roles = require('../roles.js');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
@@ -33,6 +38,13 @@ module.exports = async (req, res) => {
     }
     if (cuerpo.accion === 'bases') {
       return res.status(200).json(await capitada.consultarBases(obtenerPool()));
+    }
+    if (cuerpo.accion === 'por_eapb') {
+      const alcance = roles.alcanceDeLectura(usuario.rol);
+      if (!alcance) return res.status(403).json({ error: 'Su rol no permite ver fichas', codigo: 'sin_permiso' });
+      const equipos = alcance === 'todas' ? null : roles.equiposDelAlcance(usuario);
+      const resultado = await capitada.consultarPorEapb(obtenerPool(), equipos);
+      return res.status(200).json(Object.assign({ alcance: alcance }, resultado));
     }
     return res.status(400).json({ error: 'Acción no reconocida', codigo: 'accion' });
   } catch (error) {

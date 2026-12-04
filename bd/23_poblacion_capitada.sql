@@ -14,7 +14,9 @@
    QUÉ NO ES
 
    - No son fichas ni personas de la app: no se relaciona con aps.* ni va al
-     historial, al archivo plano o a los tableros.
+     historial, al archivo plano o a los tableros. La única excepción
+     (04/12/2026, RN-234) es contar, en Inicio, cuántas personas
+     caracterizadas de cada EAPB están aquí: sólo cifras, ningún documento.
    - Sólo se guarda lo que hace falta para responder: el documento, la EAPB,
      el régimen, el mes de la base y la novedad que anota la EAPB (causa de
      retiro, fin de la vigencia, estado). Ni nombres, ni nacimientos, ni

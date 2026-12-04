@@ -288,7 +288,7 @@ fs.rmSync(carpeta, { recursive: true, force: true });
   const panel = m.doc.getElementById('panelCapita');
   verificar('con el permiso, el panel se muestra en Inicio', panel.hidden === false && Boolean(panel.closest('#view-inicio')));
   verificar('ocupa el lugar de la población caracterizada: tras «¿Ya fue caracterizada?» y antes de las cifras',
-    panel.previousElementSibling.id === 'panelYaCaracterizada' && panel.nextElementSibling.classList.contains('territorios'));
+    panel.previousElementSibling.id === 'panelYaCaracterizada' && panel.nextElementSibling.id === 'panelEapb');
   const textoBases = Array.from(m.doc.querySelectorAll('.capita-base')).map(function (x) {
     return Array.from(x.querySelectorAll('span')).map(function (s) { return s.textContent; }).join(' ');
   });

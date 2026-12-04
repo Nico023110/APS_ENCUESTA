@@ -95,6 +95,7 @@ const ARCHIVOS = [
   '/cruce.js',
   '/base_previa.js',
   '/capita.js',
+  '/poblacion_eapb.js',
   '/campos_ficha.js',
   '/respuestas_ficha.js',
   '/imprimir_ficha.js',

@@ -525,8 +525,8 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 
 /* ================= PANELES DE INICIO =================
    Bajo el encabezado del bento: las dos consultas que se hacen antes de la
-   visita (¿ya fue caracterizada? y ¿capita con la Red Ladera?), las viviendas
-   por territorio y lo que pide atención.
+   visita (¿ya fue caracterizada? y ¿capita con la Red Ladera?), la población
+   por EAPB y lo que pide atención.
    Cada panel es una carcasa blanca con su título; nada se levanta al pasar
    el cursor salvo lo que se puede pulsar. */
 .panel-inicio {
@@ -563,8 +563,11 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
   color: var(--ink-500);
 }
 
-.territorios { grid-column: span 7; }
-.atencion { grid-column: span 5; }
+.poblacion-eapb { grid-column: span 7; }
+/* A su derecha, lo que se hace con las fichas: atención y el historial, uno
+   bajo el otro, sin el hueco que dejaba una sola tarjeta junto al panel alto. */
+.bento__lateral { grid-column: span 5; align-self: start; display: grid; gap: inherit; }
+.poblacion-eapb[hidden] + .bento__lateral { grid-column: 1 / -1; }
 
 /* ---- ¿Ya fue caracterizada? (base_previa.js) ----------------------------
    Su formulario y su resultado los usa también ¿Capita con la Red Ladera?
@@ -914,8 +917,8 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
   background: var(--color-warning);
 }
 
-/* ---- Viviendas por territorio ------------------------------------------
-   Una sola serie: barras de 10 px en el azul de la marca, cuadradas en la
+/* ---- Viviendas por territorio (Productividad) ---------------------------
+   Estuvo en Inicio hasta el 04/12/2026. Una sola serie: barras de 10 px en el azul de la marca, cuadradas en la
    base y con 4 px de radio en el extremo del dato. Las cifras van escritas
    en tinta, nunca en el color de la barra. */
 .barras {
@@ -990,6 +993,10 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
   to { clip-path: inset(0 0 0 0); }
 }
 
+/* Lo que no tiene territorio va al final, apagado. */
+.barra.is-apagada .barra__nombre { font-weight: 500; color: var(--ink-500); }
+.barra.is-apagada .barra__relleno { background: var(--ink-200); }
+
 .barras__vacio {
   padding: var(--s-4) var(--s-5);
   border-radius: var(--r-core);
@@ -1002,6 +1009,166 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
   font-size: var(--fs-small);
   color: var(--ink-500);
 }
+
+/* ---- Población por EAPB (poblacion_eapb.js, RN-234) --------------------
+   Arriba, qué parte de la población caracterizada capita con la Red: la
+   cifra del porcentaje como la de un medidor, una barra partida en sus tres
+   estados y la leyenda con la cifra de cada uno. Debajo, una barra por EAPB
+   cuyo largo es su población (contra la EAPB más grande, como las de
+   territorio) partida en los mismos tres estados, y en palabras lo que la
+   barra dice.
+   Capita en azul Ladera; no capita en el azul claro de la pista de un
+   medidor; por confirmar (falta la base de la EAPB) en el ámbar de lo
+   pendiente. Validados para daltonismo; siempre con su nombre al lado. */
+.poblacion-eapb__acciones { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.poblacion-eapb__acciones .tpanel__alternar[hidden] { display: none; }
+
+.eapb-tramo--capita { background: var(--brand-600); }
+.eapb-tramo--no { background: var(--brand-300); }
+.eapb-tramo--pendiente { background: var(--warn-600); }
+
+.eapb-resumen {
+  display: grid;
+  gap: var(--s-3);
+  padding-bottom: var(--s-5);
+  margin-bottom: var(--s-5);
+  border-bottom: 1px solid var(--ink-100);
+}
+.eapb-resumen__cifra { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1) var(--s-3); margin: 0; }
+.eapb-resumen__valor {
+  font-size: var(--fs-h1);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--ink-900);
+}
+.eapb-resumen__valor.is-cero { color: var(--text-secondary); }
+.eapb-resumen__textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.eapb-resumen__etiqueta { font-size: var(--fs-label); font-weight: 600; color: var(--ink-800); }
+.eapb-resumen__detalle { font-size: var(--fs-small); color: var(--ink-500); }
+
+/* Barra partida: tramos con 2 px de aire, sin base, extremos redondeados. */
+.eapb-resumen__barra {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: var(--s-1);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.eapb-tramo { flex: 1 1 0; min-width: 3px; }
+
+.eapb-leyenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+}
+.eapb-leyenda__item { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-small); color: var(--ink-600); }
+.eapb-leyenda__punto { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.eapb-leyenda__cifra { font-weight: 700; color: var(--ink-900); }
+
+.eapb-resumen__falta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--warn-700);
+}
+.eapb-resumen__falta i { flex: none; font-size: 16px; transform: translateY(1px); }
+
+/* Una EAPB por fila: nombre y cifras arriba, la barra, y debajo en
+   palabras cuántas capitan y qué falta. */
+.eapb-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); }
+.eapb-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--s-3);
+  row-gap: 6px;
+}
+.eapb-fila__nombre {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--ink-800);
+}
+.eapb-fila__cifras { font-size: var(--fs-small); color: var(--ink-500); white-space: nowrap; }
+.eapb-fila__cifras strong { font-weight: 700; color: var(--ink-900); }
+.eapb-fila__pista { grid-column: 1 / -1; display: block; height: 10px; }
+.eapb-fila__barra {
+  display: flex;
+  gap: 2px;
+  height: 100%;
+  width: calc(var(--proporcion, 0) * 100%);
+  min-width: 8px;
+  border-radius: 0 4px 4px 0;
+  overflow: hidden;
+}
+.eapb-fila__detalle { grid-column: 1 / -1; font-size: var(--fs-small); line-height: 1.4; color: var(--ink-500); }
+.eapb-fila.is-apagada .eapb-fila__nombre { font-weight: 500; color: var(--ink-500); }
+
+/* Crecen desde la base la primera vez que se pintan, como las de territorio. */
+.eapb-lista--crece .eapb-fila__barra {
+  animation: barraCrece 0.7s var(--ease-out) backwards;
+  animation-delay: calc(220ms + var(--orden, 0) * 45ms);
+}
+
+.eapb-mas { margin-top: var(--s-3); margin-left: calc(-1 * var(--s-4)); }
+
+.eapb-grafico[hidden],
+.eapb-tabla[hidden] { display: none; }
+.eapb-tabla { margin-top: var(--s-1); }
+/* Siete columnas en el ancho del panel: las cabeceras parten en dos
+   renglones y las cifras no; en el celular, la tabla se desliza. */
+.eapb-tabla table { min-width: 0; }
+.eapb-tabla thead th { white-space: normal; vertical-align: bottom; line-height: 1.35; padding: var(--s-2); background: none; letter-spacing: 0.06em; }
+.eapb-tabla thead th:first-child { padding-left: 0; }
+.eapb-tabla td { padding: var(--s-2) var(--s-2); white-space: nowrap; }
+/* El nombre de la EAPB es encabezado de fila, sin el estilo de las
+   cabeceras de columna (versalita, fondo, pegajosa). */
+.eapb-tabla tbody th {
+  position: static;
+  padding: var(--s-2) var(--s-2) var(--s-2) 0;
+  background: none;
+  border-bottom: 1px solid var(--ink-100);
+  color: var(--ink-900);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+}
+.eapb-tabla tbody tr:last-child th { border-bottom: none; }
+.eapb-tabla__num { text-align: right; font-variant-numeric: tabular-nums; }
+.eapb-tabla__total th,
+.eapb-tabla__total td { font-weight: 700; color: var(--ink-900); border-top: 1px solid var(--ink-200); }
+
+.eapb-fuente { margin: var(--s-5) 0 0; font-size: var(--fs-small); line-height: 1.5; color: var(--ink-500); }
+
+/* Mientras cuenta, sin red o con error: una nota sobre lienzo. */
+.eapb-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-core);
+  background: var(--ink-50);
+  font-size: var(--fs-small);
+  color: var(--ink-500);
+}
+.eapb-aviso p { margin: 0; flex: 1 1 220px; }
+.eapb-aviso i { font-size: 18px; color: var(--ink-400); }
+.eapb-aviso .tablero-filtros__quitar { min-height: 36px; }
 
 /* ---- Fichas que requieren atención -------------------------------------
    Tres filas sobre lienzo apagado. Las que el historial sabe filtrar son
@@ -1139,8 +1306,8 @@ button.atencion__fila:focus-visible {
 
 /* ---- Derrumbe responsivo de los paneles -------------------------------- */
 @media (max-width: 1040px) {
-  .territorios,
-  .atencion { grid-column: 1 / -1; }
+  .poblacion-eapb,
+  .bento__lateral { grid-column: 1 / -1; }
 
   .cadena__nivel { padding: 0 var(--s-4); }
   .cadena__valor { font-size: 34px; }
@@ -1174,7 +1341,8 @@ button.atencion__fila:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .barras--crece .barra__relleno { animation: none; }
+  .barras--crece .barra__relleno,
+  .eapb-lista--crece .eapb-fila__barra { animation: none; }
   button.atencion__fila:active,
   button.atencion__fila:hover .atencion__flecha { transform: none; }
 }
@@ -7900,7 +8068,14 @@ html.nivel-administrador #sincronia { display: none; }
 }
 .productividad__buscador input:focus { outline: none; background: #fff; box-shadow: inset 0 0 0 1.5px var(--brand-600), 0 0 0 3px var(--brand-ring); }
 @media (max-width: 720px) { .productividad__buscador input { font-size: 16px; } .productividad__buscador { flex-basis: 100%; } }
+.productividad__buscador[hidden] { display: none; }
 .productividad__cuenta { flex: none; font-size: var(--fs-micro); font-weight: 600; color: var(--ink-500); white-space: nowrap; }
+/* Por territorio: el buscador (en la tabla) y «Tabla» / «Gráfico», juntos. */
+.productividad__acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-3); flex: 1 1 auto; }
+@media (max-width: 720px) { .productividad__acciones { flex-basis: 100%; justify-content: flex-start; } }
+.productividad__cuantos { margin-left: var(--s-3); font-size: var(--fs-small); font-weight: 500; color: var(--ink-500); }
+.productividad__territorios { padding-top: var(--s-2); }
+.productividad__mas { margin-top: var(--s-3); margin-left: calc(-1 * var(--s-4)); }
 .productividad__cuenta:empty { display: none; }
 .productividad__tabla tr[hidden] { display: none; }
 .productividad__sin-coincidencias td { padding: var(--s-4); text-align: center; color: var(--ink-500); }

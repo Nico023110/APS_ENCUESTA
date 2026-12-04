@@ -348,7 +348,7 @@ verificar('el permiso lo tienen todos los niveles', ['auxiliar_enfermeria', 'enf
   verificar('con el permiso, el panel se muestra en Inicio', doc.getElementById('panelYaCaracterizada').hidden === false);
   verificar('el panel está en Inicio, antes de las cifras', (function () {
     const panel = doc.getElementById('panelYaCaracterizada');
-    const territorios = doc.querySelector('#view-inicio .territorios');
+    const territorios = doc.querySelector('#view-inicio #panelEapb');
     return panel.closest('#view-inicio') && (panel.compareDocumentPosition(territorios) & w.Node.DOCUMENT_POSITION_FOLLOWING);
   })());
   const campo = doc.getElementById('textoBusquedaPrevia');
@@ -499,7 +499,10 @@ verificar('el permiso lo tienen todos los niveles', ['auxiliar_enfermeria', 'enf
 
   const marcados = fs.readdirSync(RAIZ).filter(function (f) { return /\.js$/.test(f); })
     .filter(function (f) { return /segundoPlano/.test(fs.readFileSync(path.join(RAIZ, f), 'utf8')); });
-  verificar('sólo la copia sin señal usa el segundo plano', marcados.sort().join(',') === 'base_previa.js,sesion.js', marcados.join(','));
+  /* Sólo lo que se pide sin que la persona lo haga: la copia sin señal y la
+     población por EAPB de Inicio (RN-234), que se trae sola al pintarlo. */
+  verificar('sólo lo automático usa el segundo plano (copia sin señal y población por EAPB)',
+    marcados.sort().join(',') === 'base_previa.js,poblacion_eapb.js,sesion.js', marcados.join(','));
 
   console.log('\nPasadas: ' + pasadas + '   Fallidas: ' + fallidas);
   process.exit(fallidas > 0 ? 1 : 0);

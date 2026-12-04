@@ -43,6 +43,19 @@ function medidas(fichas, extra) {
   }, extra || {});
 }
 
+/* Por territorio: diez territorios y lo que no tiene territorio, para ver
+   el gráfico, «Ver los N» y lo apagado. T9999 no está en el catálogo: se
+   nombra con el detalle del servidor, que trae HTML para ver que no se
+   interpreta. */
+function filasDeTerritorio() {
+  const filas = ['T78', 'T55', 'T62', 'T58', 'T69', 'T48', 'T49', 'T50', 'T51'].map(function (codigo, i) {
+    return Object.assign({ clave: codigo, etiqueta: codigo, detalle: 'Comuna' }, medidas(12 - i));
+  });
+  filas.push(Object.assign({ clave: 'T9999', etiqueta: 'T9999', detalle: '<img src=x onerror="window.__inyectadoT=1">' }, medidas(1)));
+  filas.push(Object.assign({ clave: '', etiqueta: 'Sin territorio', detalle: null }, medidas(2)));
+  return filas;
+}
+
 /* `vacio`: un período sin fichas por el criterio pedido. */
 function respuesta(agrupar, fecha, vacio) {
   if (vacio) {
@@ -57,7 +70,7 @@ function respuesta(agrupar, fecha, vacio) {
     agrupar: agrupar,
     filtros: { ebs: null, comuna: null, persona: null },
     totales: medidas(9, { incompletas: 1 }),
-    filas: [
+    filas: agrupar === 'territorio' ? filasDeTerritorio() : [
       Object.assign({ clave: 'EBS007', etiqueta: 'EBS007', detalle: null }, medidas(6)),
       Object.assign({ clave: 'EBS006', etiqueta: '<img src=x onerror="window.__inyectado=1">', detalle: null }, medidas(3)),
       Object.assign({ clave: 'EBS074', etiqueta: '=HYPERLINK("x")', detalle: null }, medidas(0))
@@ -129,7 +142,7 @@ function montar(rol) {
     return Promise.resolve({
       ok: true, status: 200,
       headers: { get: function () { return null; } },
-      json: function () { return Promise.resolve(respuesta(consulta.get('agrupar') || 'ebs', consulta.get('fecha'), w.__vacio)); }
+      json: function () { return Promise.resolve(respuesta(consulta.get('agrupar') || 'territorio', consulta.get('fecha'), w.__vacio)); }
     });
   };
 
@@ -184,7 +197,7 @@ async function principal() {
       w.__peticiones.length === 2 && ultima.consulta && !ultima.consulta.persona, JSON.stringify(ultima));
   }
 
-  console.log('\n=== 2. Abrir: el mes en curso por EBS ===');
+  console.log('\n=== 2. Abrir: el mes en curso por territorio ===');
   const w = montar('lider_ebs');
   const doc = w.document;
   const hoy = new Date();
@@ -202,11 +215,66 @@ async function principal() {
     doc.getElementById('view-productividad').classList.contains('is-active') && !doc.getElementById('reportesMenu').hidden &&
     doc.querySelector('#reportesMenu [data-reporte="productividad"]').getAttribute('aria-current') === 'page');
   const primera = w.__peticiones[0] || {};
-  verificar('y la genera sola: GET con la cabecera anti-CSRF, agrupado por EBS',
-    primera.metodo === 'GET' && primera.csrf === 'fetch' && primera.consulta.agrupar === 'ebs' &&
+  verificar('y la genera sola: GET con la cabecera anti-CSRF, agrupado por territorio (ya no por EBS)',
+    primera.metodo === 'GET' && primera.csrf === 'fetch' && primera.consulta.agrupar === 'territorio' &&
     primera.consulta.desde === iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), JSON.stringify(primera));
+  verificar('«Agrupar por» empieza en Territorio', doc.getElementById('productividadAgrupar').value === 'territorio' &&
+    doc.getElementById('productividadAgruparBuscar').value === 'Territorio', doc.getElementById('productividadAgruparBuscar').value);
 
   const resultado = doc.getElementById('productividadResultado');
+
+  console.log('\n=== 2b. Viviendas por territorio: el gráfico que estaba en Inicio ===');
+  const barrasT = function () { return Array.from(resultado.querySelectorAll('.productividad__territorios .barra')); };
+  const tituloT = resultado.querySelector('.productividad__bloque:last-child .reporte__subtitulo');
+  verificar('en lugar de la tabla «Por EBS», el gráfico «Viviendas por territorio» con cuántos territorios',
+    tituloT && /^Viviendas por territorio/.test(tituloT.textContent) && /10 territorios/.test(tituloT.textContent) &&
+    !resultado.querySelector('.productividad__tabla'), tituloT && tituloT.textContent);
+  verificar('se ven los 8 con más viviendas, de más a menos', barrasT().length === 8 &&
+    barrasT()[0].querySelector('.barra__codigo').textContent === 'T78' && /12 viviendas · 12 familias/.test(barrasT()[0].textContent),
+    barrasT().map(function (b) { return b.textContent; }).join(' | '));
+  verificar('  nombradas como en el ítem 7, y la mayor llena el carril',
+    /El Hormiguero 1 \(rural\)/.test(barrasT()[0].querySelector('.barra__nombre').textContent) &&
+    barrasT()[0].style.getPropertyValue('--proporcion') === '1.0000' &&
+    barrasT()[1].style.getPropertyValue('--proporcion') === (11 / 12).toFixed(4),
+    barrasT()[0].querySelector('.barra__nombre').textContent + ' · ' + barrasT()[0].style.getPropertyValue('--proporcion'));
+  verificar('  crecen desde su base al llegar los datos', resultado.querySelector('.productividad__territorios .barras--crece') !== null);
+  const masT = resultado.querySelector('.productividad__mas');
+  verificar('«Ver los 10 territorios» (sin contar «Sin territorio») muestra el resto', masT && /Ver los 10 territorios/.test(masT.textContent) &&
+    masT.getAttribute('aria-expanded') === 'false');
+  masT.click();
+  verificar('  todos, con lo que no tiene territorio al final y apagado', barrasT().length === 11 &&
+    barrasT()[10].classList.contains('is-apagada') && /Sin territorio/.test(barrasT()[10].textContent) &&
+    w.__peticiones.length === 1, barrasT().length + ' · ' + w.__peticiones.length);
+  verificar('  sin crecer otra vez ni pedir nada', resultado.querySelector('.barras--crece') === null);
+  verificar('  el nombre que no está en el catálogo se pinta como texto',
+    resultado.querySelector('img') === null && w.__inyectadoT === undefined && /<img src=x/.test(barrasT()[9].textContent),
+    barrasT()[9].textContent);
+
+  const alternar = function () { return doc.getElementById('productividadAlternarTerritorio'); };
+  verificar('«Tabla» está junto al título, sin el buscador mientras se ve el gráfico',
+    alternar() && alternar().getAttribute('aria-pressed') === 'false' && /Tabla/.test(alternar().textContent) &&
+    resultado.querySelector('.productividad__buscador').hidden);
+  alternar().click();
+  const filasT = Array.from(resultado.querySelectorAll('.productividad__tabla tbody tr[data-texto]'));
+  verificar('«Tabla» cambia el gráfico por la tabla, con su buscador, sin pedir nada',
+    filasT.length === 11 && !resultado.querySelector('.productividad__territorios') &&
+    !resultado.querySelector('.productividad__buscador').hidden && w.__peticiones.length === 1 &&
+    /Por territorio/.test(resultado.querySelector('.productividad__bloque:last-child .reporte__subtitulo').textContent),
+    filasT.length);
+  verificar('  y el botón ofrece volver al gráfico', alternar().getAttribute('aria-pressed') === 'true' &&
+    /Gráfico/.test(alternar().textContent) && doc.activeElement === alternar());
+  alternar().click();
+  verificar('«Gráfico» vuelve a las barras', barrasT().length === 11 && !resultado.querySelector('.productividad__tabla'));
+
+  /* Lo demás se prueba con la tabla por EBS: se cuentan los pedidos desde ahí. */
+  doc.getElementById('productividadAgrupar').value = 'ebs';
+  doc.getElementById('productividadAgrupar').dispatchEvent(new w.Event('change'));
+  await esperar(50);
+  verificar('«Agrupar por» EBS sigue disponible y muestra la tabla',
+    w.__peticiones.length === 2 && w.__peticiones[1].consulta.agrupar === 'ebs' &&
+    resultado.querySelector('.productividad__tabla') !== null && !resultado.querySelector('.productividad__territorios'),
+    JSON.stringify(w.__peticiones[1]));
+  w.__peticiones.splice(0, 1);
   const cifras = Array.from(resultado.querySelectorAll('.reporte__cifra-valor')).map(function (x) { return x.textContent; });
   verificar('ocho cifras del período, empezando por fichas y viviendas', cifras.length === 8 && cifras[0] === '9' && cifras[1] === '9',
     cifras.join(','));

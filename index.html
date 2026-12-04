@@ -192,15 +192,28 @@
         </div>
       </section>
 
-      <!-- Viviendas por territorio: barras pintadas por renderizarTerritorios(). -->
-      <section class="panel-inicio territorios entra" style="--orden: 4" aria-labelledby="territoriosTitulo">
+      <!-- Población por EAPB (RN-234): de las personas caracterizadas en las
+           fichas que ve el usuario, cuántas son de cada EAPB y cuántas capitan
+           con la Red. Ocupa el lugar de «Viviendas por territorio», que pasó a
+           Productividad. Lo pinta poblacion_eapb.js; necesita internet y se
+           muestra a quien tiene el permiso. -->
+      <section class="panel-inicio poblacion-eapb entra" style="--orden: 4" id="panelEapb"
+               aria-labelledby="eapbTitulo" hidden>
         <header class="panel-inicio__cabecera">
-          <h3 class="panel-inicio__titulo" id="territoriosTitulo">Viviendas por territorio</h3>
-          <p class="panel-inicio__nota" id="notaTerritorios"></p>
+          <h3 class="panel-inicio__titulo" id="eapbTitulo">Población por EAPB</h3>
+          <div class="poblacion-eapb__acciones">
+            <p class="panel-inicio__nota" id="notaEapb"></p>
+            <button type="button" class="tpanel__alternar" id="btnEapbTabla" aria-pressed="false" hidden>
+              <i class="ph ph-table" aria-hidden="true"></i><span>Tabla</span>
+            </button>
+          </div>
         </header>
-        <ul class="barras" id="barrasTerritorio"></ul>
+        <div class="poblacion-eapb__cuerpo" id="cuerpoEapb"></div>
       </section>
 
+      <!-- Columna derecha en computador, junto a la población por EAPB: lo
+           que se hace con las fichas (atención e historial), uno bajo el otro. -->
+      <div class="bento__lateral">
       <!-- Lo que pide atención, por ficha. Las dos filas que el historial
            sabe filtrar llevan allí; la situación inminente no tiene filtro
            propio y por eso no es un botón. -->
@@ -254,6 +267,7 @@
           </span>
           <span class="accion-ancha__flecha" aria-hidden="true"><i class="ph ph-arrow-right"></i></span>
         </button>
+      </div>
       </div>
     </div>
 
@@ -2382,9 +2396,9 @@
           <div class="field" data-campo="agrupar">
             <label for="productividadAgrupar">Agrupar por</label>
             <select id="productividadAgrupar" name="agrupar">
+              <option value="territorio" selected>Territorio</option>
               <option value="ebs">EBS</option>
               <option value="comuna">Comuna</option>
-              <option value="territorio">Territorio</option>
               <option value="barrio">Barrio</option>
               <option value="persona">Persona que diligenció</option>
               <option value="dia">Día</option>
@@ -2660,6 +2674,7 @@
 <script src="cruce.js"></script>
 <script src="base_previa.js"></script>
 <script src="capita.js"></script>
+<script src="poblacion_eapb.js"></script>
 <script src="campos_ficha.js"></script>
 <script src="respuestas_ficha.js"></script>
 <script src="imprimir_ficha.js"></script>

@@ -1959,14 +1959,6 @@ function claveDeVivienda(encuesta) {
   return 'ficha:' + (encuesta.codigoFicha || encuesta.id);
 }
 
-/* Las familias de la vivienda según una ficha. La fila que viene de la base
-   trae la cuenta hecha (listar_fichas.js); la ficha del dispositivo trae sus
-   familias completas. */
-function familiasDeFicha(encuesta) {
-  if (encuesta.composicion) return Number(encuesta.composicion.familias) || 0;
-  return Array.isArray(encuesta.familias) ? encuesta.familias.length : 0;
-}
-
 function calcularIndicadores(encuestas) {
   /* Volver a una vivienda deja otra ficha, no otra vivienda: de cada una se
      toma su última visita, que es la que dice cómo está hoy. */
@@ -1979,27 +1971,11 @@ function calcularIndicadores(encuestas) {
     }
   });
 
-  const porTerritorio = new Map();
-
-  ultimaVisita.forEach(function (encuesta) {
-    if (!encuesta.territorio) return;
-    const territorio = porTerritorio.get(encuesta.territorio) ||
-      { codigo: encuesta.territorio, viviendas: 0, familias: 0 };
-    territorio.viviendas += 1;
-    territorio.familias += familiasDeFicha(encuesta);
-    porTerritorio.set(encuesta.territorio, territorio);
-  });
-
-  const territorios = Array.from(porTerritorio.values()).sort(function (a, b) {
-    return b.viviendas - a.viviendas || b.familias - a.familias || a.codigo.localeCompare(b.codigo);
-  });
-
   /* Lo que pide atención se cuenta por ficha, no por vivienda: así la cifra
      es la misma que deja el filtro del historial al que lleva. */
   return {
     totalEncuestas: encuestas.length,
     viviendas: ultimaVisita.size,
-    territorios: territorios,
     conHacinamiento: encuestas.filter(function (e) { return e.hacinamiento === 'si'; }).length,
     situacionesInminentes: encuestas.filter(function (e) {
       return requiereAtencionPrioritaria(e.situacionInminente);
@@ -2067,57 +2043,6 @@ function animarCifra(elemento, destino, retardo) {
   elemento.rafCifra = requestAnimationFrame(paso);
 }
 
-const TERRITORIOS_VISIBLES = 6;
-
-/* Viviendas por territorio: una sola serie, así que no lleva leyenda (el
-   título dice qué se mide) y cada barra lleva su cifra escrita al lado. Las
-   barras se miden contra el territorio con más viviendas, no contra un
-   total: no hay un «100 %» de cobertura que se conozca. */
-function renderizarTerritorios(territorios) {
-  const lista = document.getElementById('barrasTerritorio');
-  if (!lista) return;
-
-  const nota = document.getElementById('notaTerritorios');
-  if (nota) nota.textContent = territorios.length ? textoCantidad(territorios.length, 'territorio', 'territorios') : '';
-
-  if (territorios.length === 0) {
-    lista.innerHTML = '<li class="barras__vacio">Cada vivienda caracterizada se suma aquí a su territorio.</li>';
-    return;
-  }
-
-  /* Las barras crecen desde la base sólo en la primera pintura. Al repintar
-     con lo que conteste la base, volver a crecer parecería una recarga. */
-  lista.classList.toggle('barras--crece', !lista.dataset.pintado);
-  lista.dataset.pintado = '1';
-
-  const visibles = territorios.slice(0, TERRITORIOS_VISIBLES);
-  const maximo = visibles[0].viviendas;
-  const filas = visibles.map(function (territorio, i) {
-    const etiqueta = etiquetaTerritorio(territorio.codigo);
-    const nombre = etiqueta.indexOf(' · ') === -1 ? '' : etiqueta.split(' · ')[1];
-    return (
-      '<li class="barra" style="--proporcion: ' + (territorio.viviendas / maximo).toFixed(4) + '; --orden: ' + i + '">' +
-        '<span class="barra__nombre">' +
-          '<span class="barra__codigo">' + escaparHtml(territorio.codigo) + '</span>' +
-          escaparHtml(nombre) +
-        '</span>' +
-        '<span class="barra__cifras">' +
-          '<strong>' + formatearCantidad(territorio.viviendas) + '</strong> ' +
-          (territorio.viviendas === 1 ? 'vivienda' : 'viviendas') +
-          '<span class="barra__secundaria"> · ' + textoCantidad(territorio.familias, 'familia', 'familias') + '</span>' +
-        '</span>' +
-        '<span class="barra__carril" aria-hidden="true"><span class="barra__relleno"></span></span>' +
-      '</li>'
-    );
-  });
-
-  const resto = territorios.length - visibles.length;
-  if (resto > 0) {
-    filas.push('<li class="barras__resto">y ' + textoCantidad(resto, 'territorio más', 'territorios más') + '</li>');
-  }
-  lista.innerHTML = filas.join('');
-}
-
 /* Lo que requiere atención. "estado" tiñe la fila sólo cuando hay algo que
    contar: «0 situaciones inminentes» es una buena noticia, no una alerta. */
 function renderizarAtencion(indicadores) {
@@ -2142,8 +2067,10 @@ function renderizarIndicadores(encuestas) {
   const marcador = document.getElementById('totalFichas');
   if (marcador) animarCifra(marcador, indicadores.totalEncuestas, 0);
 
-  renderizarTerritorios(indicadores.territorios);
   renderizarAtencion(indicadores);
+  /* La población por EAPB la cuenta la base (poblacion_eapb.js): se pide
+     al repintar Inicio, como mucho una vez por minuto. */
+  if (window.POBLACION_EAPB) window.POBLACION_EAPB.actualizar();
 }
 
 /* «hoy a las 10:42», «ayer a las 16:05» o «el 12 oct a las 09:30». */

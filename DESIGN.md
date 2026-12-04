@@ -226,7 +226,7 @@ sin sincronizar, corrección en curso.
 ### Datos — el tablero de población
 Los gráficos del apartado Reportes usan la misma regla del acento: **una serie
 es azul Ladera**, sea cual sea el número de barras; nunca se colorea una
-categoría por su valor. Sólo dos cosas piden otro color:
+categoría por su valor. Sólo tres cosas piden otro color:
 - **Sexo**: hombres en azul Ladera (`--dato-hombre`) y mujeres en frambuesa
   `#d55181` (`--dato-mujer`). El par se validó para daltonismo (ΔE 9,0 en
   protanopía, OKLab ×100, meta 8) y los dos pasan 3:1 sobre blanco.
@@ -234,6 +234,13 @@ categoría por su valor. Sólo dos cosas piden otro color:
   ámbar, rojo) y, para los dos grados intermedios del riesgo, el amarillo
   `#e0a90b` y el naranja `#e07a15` del semáforo del plan (`--riesgo-bajo`,
   `--riesgo-medio`). Siempre con su nombre al lado.
+- **Capitación** (población por EAPB, RN-234): tres estados de cada
+  persona. Capita en azul Ladera; no capita en `--brand-300`, el escalón
+  claro del mismo azul, como la pista de un medidor; por confirmar (falta la
+  base de su EAPB) en el ámbar `--warn-600` de lo pendiente. Validados para
+  daltonismo (ΔE ≥ 23 entre los tres, OKLab ×100, todos los pares); el azul
+  claro queda bajo 3:1 sobre blanco a propósito y por eso va siempre con la
+  cifra escrita, la leyenda y la tabla.
 
 Lo que es ausencia de dato y no categoría («Ninguna», «No aplica», «Sin
 dato») va al final, en `--ink-200` y con la etiqueta en tinta secundaria.
@@ -303,11 +310,16 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   de avance mientras sube, y el botón «Sincronizar ahora» con la anatomía del
   CTA: azul lleno con fichas pendientes, fantasma con todo en la base, ocupado
   al subir, apagado sin señal); las **dos consultas** de antes de la visita,
-  `span 12` cada una; **viviendas por territorio** `span 7` (barras de
-  10 px en azul de marca, cuadradas en la base, 4 px de radio en el extremo,
-  cifra escrita en tinta, crecen por recorte sólo en la primera pintura) y
-  **fichas que requieren atención** `span 5` (filas sobre lienzo; las que el
-  historial filtra son botones con flecha); «Ver historial» a lo ancho. Bajo
+  `span 12` cada una; **población por EAPB** `span 7` (RN-234: el
+  porcentaje que capita a 27/800 como un medidor, una barra partida de 10 px
+  con 2 px de aire y su leyenda; debajo, una barra por EAPB, cuadrada en la
+  base y con 4 px de radio en el extremo, partida en los mismos tres
+  estados, con las cifras escritas en tinta y en palabras qué falta; crecen
+  por recorte sólo en la primera pintura; «Tabla» como en el tablero) y
+  a su derecha, en una columna `span 5` alineada arriba (`.bento__lateral`),
+  **fichas que requieren atención** (filas sobre lienzo; las que el historial
+  filtra son botones con flecha) y debajo «Ver historial», para no dejar un
+  hueco junto al panel alto. Bajo
   1040 px todo cae a `span 12` y el módulo de sincronización va al lado del
   marcador; bajo 680, todo a una columna. La cadena de población
   (viviendas → hogares → familias → personas) está en Reportes.
@@ -577,6 +589,11 @@ aplicación.
   tarjetas dentro de la tarjeta).
 - Al llegar datos, las cifras cuentan y las barras crecen desde su base (por
   recorte); al volver al tablero los paneles entran; nunca al mirar.
+- **Productividad por territorio**: al abrir, las viviendas por territorio
+  con las barras de Inicio (`.barras`, código en mono, cifra escrita, los 8
+  con más viviendas y «Ver los N territorios»; lo que no tiene territorio al
+  final, apagado) y «Tabla», que las cambia por la tabla con su buscador.
+  Las demás agrupaciones siguen en tabla.
 
 ### Cinta tricolor (firma)
 `.app-header::after`: **2 px**, tres segmentos iguales verde · rojo · azul. Los

@@ -30,15 +30,18 @@ const ENTIDAD_AUDITORIA = 'poblacion_capitada';
 
 /* Las EAPB con población capitada en la E.S.E. y los regímenes que trae la
    base de cada una (S subsidiado, C contributivo, N: la base no lo dice). Es
-   lo que se espera tener: lo que falte se avisa en pantalla. */
+   lo que se espera tener: lo que falte se avisa en pantalla.
+   `nits`: con qué NIT está cada una en el catálogo de EAPB de las fichas
+   (cat.eapb, ítem 76), para el reporte por EAPB de Inicio. Coosalud tiene
+   dos: la EPS S.A. y la antigua ESS. */
 const EAPB = [
-  { codigo: 'EMSSANAR', nombre: 'Emssanar', regimenes: ['S', 'C'] },
-  { codigo: 'SOS', nombre: 'SOS', regimenes: ['S', 'C'] },
-  { codigo: 'MALLAMAS', nombre: 'Mallamas', regimenes: ['S', 'C'] },
-  { codigo: 'NUEVA_EPS', nombre: 'Nueva EPS', regimenes: ['N'] },
-  { codigo: 'COOSALUD', nombre: 'Coosalud', regimenes: ['S', 'C'] },
-  { codigo: 'ASMET_SALUD', nombre: 'Asmet Salud', regimenes: ['S'] },
-  { codigo: 'AIC', nombre: 'AIC', regimenes: ['S', 'C'] }
+  { codigo: 'EMSSANAR', nombre: 'Emssanar', regimenes: ['S', 'C'], nits: ['814000337'] },
+  { codigo: 'SOS', nombre: 'SOS', regimenes: ['S', 'C'], nits: ['805001157'] },
+  { codigo: 'MALLAMAS', nombre: 'Mallamas', regimenes: ['S', 'C'], nits: ['837000084'] },
+  { codigo: 'NUEVA_EPS', nombre: 'Nueva EPS', regimenes: ['N'], nits: ['900156264'] },
+  { codigo: 'COOSALUD', nombre: 'Coosalud', regimenes: ['S', 'C'], nits: ['900226715', '800249241'] },
+  { codigo: 'ASMET_SALUD', nombre: 'Asmet Salud', regimenes: ['S'], nits: ['817000248'] },
+  { codigo: 'AIC', nombre: 'AIC', regimenes: ['S', 'C'], nits: ['817001773'] }
 ];
 
 const REGIMENES = { S: 'Subsidiado', C: 'Contributivo', N: null };
@@ -164,7 +167,178 @@ async function consultar(db, usuario, cuerpo) {
   };
 }
 
+/* ---------- Población caracterizada por EAPB (RN-234) ----------
+
+   En Inicio: de las personas caracterizadas en las fichas que ve quien
+   consulta, cuántas son de cada EAPB (ítem 76) y cuántas de ellas están en
+   la población capitada con la Red. Sólo cuentas: ningún documento sale de
+   la base. Es la única vez que las fichas se cruzan con el esquema cap
+   (decisión del 04/12/2026).
+
+   Como en la consulta por documento, no aparecer en la base no siempre es
+   «no capita»: si falta la base de su EAPB o de su régimen, la persona
+   queda «por confirmar». De una EAPB sin contrato de capitación con la Red
+   (Sura, Sanitas…) nadie capita, salvo quien aparezca en la base de otra:
+   la EAPB de la ficha puede haber cambiado. */
+
+/* El nombre con que se conoce cada EAPB sin contrato, por NIT. Las que no
+   están aquí se nombran por el catálogo. */
+const NOMBRES_CORTOS = {
+  '800088702': 'Sura', '800251440': 'Sanitas', '890303093': 'Comfenalco Valle', '800130907': 'Salud Total',
+  '805000427': 'Coomeva', '830039670': 'Sanidad Militar', '830041314': 'Sanidad de la Policía',
+  '811004055': 'Emdisalud', '860066942': 'Compensar', '830003564': 'Famisanar', '899999068': 'Ecopetrol',
+  '860525148': 'Fiduprevisora (magisterio)', '890399010': 'Universidad del Valle', '900914254': 'Salud Mía',
+  '830113831': 'Aliansalud', '806008394': 'Mutual Ser', '901543761': 'Familiar de Colombia', '860013570': 'Cafam',
+  '900604350': 'Savia Salud', '900298372': 'Capital Salud', '800140949': 'Cafesalud', '800250119': 'Saludcoop',
+  '830009783': 'Cruz Blanca', '830074184': 'Salud Vida', '830074185': 'Salud Vida', '804002105': 'Comparta',
+  '832000760': 'Ecoopsos', '899999107': 'Convida', '891280008': 'Comfamiliar Nariño', '900074992': 'Golden Group',
+  '899999026': 'Caprecom', '891856000': 'Capresoca', '824001398': 'Dusakawi', '812002376': 'Manexka',
+  '809008362': 'Pijaos Salud', '839000495': 'Anas Wayuu', '891600091': 'Comfachocó', '860045904': 'Comfacundi',
+  '800112806': 'Ferrocarriles Nacionales', '890102044': 'Cajacopi', '891080005': 'Comfacor', '892115006': 'Comfaguajira',
+  '890500516': 'Comfanorte', '890500675': 'Comfaoriente', '891800213': 'Comfaboy', '8909008419': 'Comfama',
+  '890480110': 'Comfamiliar Cartagena', '891180008': 'Comfamiliar Huila', '900048962': 'Comfasucre'
+};
+
+const LETRA_REGIMEN = { subsidiado: 'S', contributivo: 'C' };
+
+/* Para las que no tienen nombre corto: lo que va antes del guion, en
+   mayúscula inicial. «CAJA DE COMPENSACION FAMILIAR DE CORDOBA» → «Caja de
+   Compensacion Familiar de Cordoba». */
+function nombreLegible(nombre) {
+  const menores = ['de', 'del', 'la', 'las', 'los', 'y', 'e', 'en'];
+  const principal = String(nombre || '').split(' - ')[0];
+  return principal.trim().toLowerCase().split(/\s+/).map(function (palabra, i) {
+    if (i > 0 && menores.indexOf(palabra) !== -1) return palabra;
+    return palabra.charAt(0).toUpperCase() + palabra.slice(1);
+  }).join(' ');
+}
+
+/* La última visita de cada vivienda de las fichas del alcance —como el
+   tablero y el Inicio—, y de cada persona su integrante más reciente. Por
+   EAPB (agrupada por NIT: una entidad tiene un código por régimen) y
+   régimen: cuántas personas y cuántas están en alguna base capitada. El
+   documento se normaliza como CRUCE.documentoDeCruce para buscarlo en
+   cap.afiliado. $1: los EBS del alcance, o NULL si ve todas. */
+const SQL_POR_EAPB = `
+  WITH sel AS (
+    SELECT DISTINCT ON (f.hogar_id) f.id, f.fecha_diligenciamiento, f.capturada_en
+      FROM aps.ficha f
+     WHERE f.consentimiento
+       AND f.estado <> 'rechazada_sin_consentimiento'
+       AND ($1::bigint[] IS NULL OR f.equipo_salud_id = ANY($1::bigint[]))
+     ORDER BY f.hogar_id, f.fecha_diligenciamiento DESC, f.capturada_en DESC, f.id DESC
+  ), per AS (
+    SELECT DISTINCT ON (i.persona_id)
+           i.eapb_codigo, i.regimen_afiliacion,
+           upper(regexp_replace(p.numero_id, '[^A-Za-z0-9]', '', 'g')) AS documento
+      FROM aps.integrante i
+      JOIN aps.familia_ficha ff ON ff.id = i.familia_ficha_id
+      JOIN sel ON sel.id = ff.ficha_id
+      JOIN aps.persona p ON p.id = i.persona_id
+     ORDER BY i.persona_id, sel.fecha_diligenciamiento DESC, sel.capturada_en DESC, sel.id DESC
+  )
+  SELECT CASE WHEN per.eapb_codigo IS NULL THEN NULL ELSE coalesce(e.nit, per.eapb_codigo) END AS nit,
+         min(e.nombre) AS nombre,
+         per.regimen_afiliacion AS regimen,
+         count(*)::int AS personas,
+         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM cap.afiliado a WHERE a.numero_id = per.documento))::int AS capitan
+    FROM per
+    LEFT JOIN cat.eapb e ON e.codigo = per.eapb_codigo
+   GROUP BY 1, per.regimen_afiliacion`;
+
+/**
+ * Agrupa por EAPB lo que cuenta SQL_POR_EAPB y decide, con las bases que hay,
+ * qué es «no capita» y qué está «por confirmar».
+ * @param {{nit:string|null, nombre:string|null, regimen:string|null, personas:number, capitan:number}[]} filas
+ * @param {{eapb:string, regimen:string, mes:string}[]} bases las de cap.base
+ * @returns {object} totales y una fila por EAPB, de más a menos personas
+ *   (sin afiliación al final). tipo: capitada | sin_contrato |
+ *   sin_afiliacion; estado de una capitada: con_base | parcial | sin_base.
+ */
+function resumirPorEapb(filas, bases) {
+  const cargadas = new Set((bases || []).map(function (b) { return b.eapb + ':' + b.regimen; }));
+  const grupos = new Map();
+
+  (filas || []).forEach(function (f) {
+    const personas = Math.max(0, Number(f.personas) || 0);
+    const capitan = Math.min(personas, Math.max(0, Number(f.capitan) || 0));
+    if (!personas) return;
+    const nit = f.nit ? String(f.nit) : null;
+    const capitada = nit ? EAPB.find(function (e) { return e.nits.indexOf(nit) !== -1; }) : null;
+
+    let clave, nombre, tipo;
+    if (!nit) { clave = 'sin_afiliacion'; nombre = 'Sin afiliación'; tipo = 'sin_afiliacion'; }
+    else if (capitada) { clave = capitada.codigo; nombre = capitada.nombre; tipo = 'capitada'; }
+    else {
+      nombre = NOMBRES_CORTOS[nit] || nombreLegible(f.nombre) || 'EAPB ' + nit;
+      clave = 'otra:' + nombre;
+      tipo = 'sin_contrato';
+    }
+
+    const g = grupos.get(clave) ||
+      { nombre: nombre, tipo: tipo, eapb: capitada, personas: 0, capitan: 0, noCapitan: 0, porConfirmar: 0, faltan: [] };
+    g.personas += personas;
+    g.capitan += capitan;
+    const resto = personas - capitan;
+
+    if (capitada) {
+      const letra = LETRA_REGIMEN[f.regimen] || null;
+      const tiene = function (r) { return cargadas.has(capitada.codigo + ':' + r); };
+      /* La base sin régimen (Nueva EPS) cubre a todos; un régimen especial
+         o de excepción, cualquier base que haya de esa EAPB. */
+      const cubierta = tiene('N') || (letra ? tiene(letra) : capitada.regimenes.some(tiene));
+      if (cubierta) g.noCapitan += resto;
+      else {
+        g.porConfirmar += resto;
+        const falta = letra ? REGIMENES[letra] : null;
+        if (resto && falta && g.faltan.indexOf(falta) === -1) g.faltan.push(falta);
+      }
+    } else {
+      g.noCapitan += resto;
+    }
+    grupos.set(clave, g);
+  });
+
+  const eapbs = Array.from(grupos.values()).map(function (g) {
+    const fila = {
+      nombre: g.nombre, tipo: g.tipo, personas: g.personas,
+      capitan: g.capitan, noCapitan: g.noCapitan, porConfirmar: g.porConfirmar
+    };
+    if (g.eapb) {
+      const propias = (bases || []).filter(function (b) { return b.eapb === g.eapb.codigo; });
+      fila.mes = propias.map(function (b) { return b.mes; }).sort()[0] || null;
+      fila.estado = !g.porConfirmar ? 'con_base' : propias.length ? 'parcial' : 'sin_base';
+      fila.faltan = fila.estado === 'parcial' ? g.faltan : [];
+    }
+    return fila;
+  }).sort(function (a, b) {
+    return (a.tipo === 'sin_afiliacion') - (b.tipo === 'sin_afiliacion') ||
+      b.personas - a.personas || a.nombre.localeCompare(b.nombre, 'es');
+  });
+
+  const suma = function (campo) { return eapbs.reduce(function (t, e) { return t + e[campo]; }, 0); };
+  const meses = (bases || []).map(function (b) { return b.mes; }).sort();
+  return {
+    personas: suma('personas'),
+    capitan: suma('capitan'),
+    noCapitan: suma('noCapitan'),
+    porConfirmar: suma('porConfirmar'),
+    mesBases: meses.length ? meses[meses.length - 1] : null,
+    eapbs: eapbs
+  };
+}
+
+/** @param equipos los EBS del alcance de quien consulta, o null si ve todas. */
+async function consultarPorEapb(db, equipos) {
+  const [filas, bases] = await Promise.all([
+    db.query(SQL_POR_EAPB, [equipos]),
+    leerBases(db)
+  ]);
+  return resumirPorEapb(filas.rows, bases);
+}
+
 module.exports = {
   EAPB, REGIMENES, TOPE_CONSULTAS, ErrorDeConsulta,
-  prepararConsulta, resumirBases, consultarBases, consultar
+  prepararConsulta, resumirBases, consultarBases, consultar,
+  resumirPorEapb, consultarPorEapb, nombreLegible
 };
