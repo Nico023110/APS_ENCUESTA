@@ -11,7 +11,8 @@
        atención prioritaria, el riesgo de las familias y las necesidades por
        atender—; el detalle de cada ficha sale en las descargas;
      - Productividad (productividad.js);
-     - Descargas: el archivo plano SI-APS y las fichas en Excel (reporte.js).
+     - Descargas (reporte.js): las fichas en Excel y el archivo plano SI-APS,
+       cada una con su ítem en el menú.
 
    El tablero pide a /api/productividad?tablero=1 las cuentas de un período
    —de cada vivienda, su visita más reciente— con filtros de EBS, comuna y
@@ -924,7 +925,8 @@
   const DESTINOS = {
     poblacion: { vista: 'tableros', permiso: PERMISO },
     productividad: { vista: 'productividad', permiso: ['productividad.ver', 'productividad.ver.propia'] },
-    descargas: { vista: 'reporte', permiso: 'reporte.generar' }
+    excel: { vista: 'reporte', descarga: 'excel', permiso: 'reporte.generar' },
+    siaps: { vista: 'reporte', descarga: 'siaps', permiso: 'reporte.generar' }
   };
 
   /* Un destino puede abrirse con cualquiera de sus permisos. */
@@ -951,12 +953,13 @@
     const d = DESTINOS[clave];
     if (d.vista === 'tableros') abrirTablero();
     else if (d.vista === 'productividad' && window.PRODUCTIVIDAD) window.PRODUCTIVIDAD.abrir();
-    else if (d.vista === 'reporte' && window.REPORTE_SISPRO) window.REPORTE_SISPRO.abrir();
+    else if (d.vista === 'reporte' && window.REPORTE_SISPRO) window.REPORTE_SISPRO.abrir(d.descarga);
   }
 
   /* Lo llama cambiarVista (app.js) en cada cambio de vista: el menú lateral
      aparece en las tres vistas del apartado, con la actual marcada, y la
-     página se ensancha para el menú. */
+     página se ensancha para el menú. En Descargas se marca la que está a la
+     vista (data-descarga, reporte.js). */
   function alCambiarVista(nombre) {
     const enApartado = VISTAS_DEL_APARTADO.indexOf(nombre) !== -1 && puedeEntrar();
     const principal = document.querySelector('.app-main');
@@ -965,11 +968,19 @@
     if (!menu) return;
     menu.hidden = !enApartado;
     const actual = nombre === 'tableros' ? 'poblacion' : nombre === 'productividad' ? 'productividad' :
-      nombre === 'reporte' ? 'descargas' : null;
+      nombre === 'reporte' ? (($('view-reporte') && $('view-reporte').dataset.descarga) || 'excel') : null;
+    let marcado = null;
     menu.querySelectorAll('[data-reporte]').forEach(function (item) {
-      if (item.dataset.reporte === actual) item.setAttribute('aria-current', 'page');
+      if (item.dataset.reporte === actual) { item.setAttribute('aria-current', 'page'); marcado = item; }
       else item.removeAttribute('aria-current');
     });
+    /* En pantallas angostas el menú es una fila de píldoras que se desliza:
+       la marcada queda a la vista. */
+    if (marcado && menu.scrollWidth > menu.clientWidth) {
+      const caja = menu.getBoundingClientRect();
+      const item = marcado.getBoundingClientRect();
+      if (item.left < caja.left || item.right > caja.right) menu.scrollLeft += item.left - caja.left - 8;
+    }
   }
 
   let iniciado = false;

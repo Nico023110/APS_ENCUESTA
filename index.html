@@ -2171,8 +2171,11 @@
     </div>
     <div class="reportes-menu__grupo" role="group" aria-labelledby="reportesGrupoDescargas">
       <p class="eyebrow reportes-menu__etiqueta" id="reportesGrupoDescargas">Descargas</p>
-      <button type="button" class="reportes-menu__item" data-reporte="descargas">
-        <i class="ph ph-file-arrow-down" aria-hidden="true"></i><span>Archivo SI-APS y Excel</span>
+      <button type="button" class="reportes-menu__item" data-reporte="excel">
+        <i class="ph ph-microsoft-excel-logo" aria-hidden="true"></i><span>Fichas en Excel</span>
+      </button>
+      <button type="button" class="reportes-menu__item" data-reporte="siaps">
+        <i class="ph ph-file-text" aria-hidden="true"></i><span>Archivo plano SI-APS</span>
       </button>
     </div>
   </nav>
@@ -2237,72 +2240,105 @@
     <p class="tablero__fuente" id="tableroFuente" hidden></p>
   </section>
 
-  <!-- ===================== VISTA: REPORTE SI-APS (reporte.generar) ===================== -->
-  <section class="view" id="view-reporte" aria-labelledby="descargasTitulo">
-    <header class="reportes-cabecera">
-      <div class="reportes-cabecera__textos">
-        <h2 class="reportes-cabecera__titulo" id="descargasTitulo">Descargas</h2>
-        <p class="reportes-cabecera__sub">El archivo plano para PISIS y las fichas completas en Excel, del período que indique.</p>
-      </div>
-    </header>
-    <div class="card">
-      <div class="card__header usuarios__cabecera">
-        <div>
-          <h3 class="reportes-tarjeta__titulo">Reporte SI-APS</h3>
-          <p class="usuarios__sub">Archivo plano APS124CCFP del anexo técnico (versión 7) para cargar en PISIS.</p>
-        </div>
-      </div>
-      <form id="formReporte" novalidate>
-        <div class="form-grid form-grid--2col">
-          <div class="field" data-campo="desde">
-            <label for="reporteDesde">Desde *</label>
-            <input type="date" id="reporteDesde" name="desde" required>
+  <!-- ===================== VISTA: DESCARGAS (reporte.generar) =====================
+       Dos descargas, cada una con su ítem en el menú lateral y una a la vista
+       a la vez (reporte.js): las fichas en Excel y el archivo plano SI-APS. -->
+  <section class="view" id="view-reporte" aria-labelledby="excelTitulo" data-descarga="excel">
+    <div class="descarga" id="descargaExcel" data-descarga="excel">
+      <header class="reportes-cabecera">
+        <div class="reportes-cabecera__textos">
+          <div class="descarga__titular">
+            <span class="descarga__icono descarga__icono--excel" aria-hidden="true"><i class="ph ph-microsoft-excel-logo"></i></span>
+            <h2 class="reportes-cabecera__titulo" id="excelTitulo">Fichas en Excel</h2>
           </div>
-          <div class="field" data-campo="hasta">
-            <label for="reporteHasta">Hasta (fecha de corte) *</label>
-            <input type="date" id="reporteHasta" name="hasta" required>
+          <p class="reportes-cabecera__sub">Las fichas de un período en un libro de Excel, para consultarlas y analizarlas: con las preguntas del instrumento y las respuestas escritas, sin códigos.</p>
+        </div>
+      </header>
+      <div class="card">
+        <form id="formExcel" novalidate>
+          <div class="productividad__rapidos" role="group" aria-label="Período">
+            <button type="button" class="opcion-periodo" data-periodo-excel="mes" aria-pressed="false">Este mes</button>
+            <button type="button" class="opcion-periodo" data-periodo-excel="mes-anterior" aria-pressed="true">Mes anterior</button>
           </div>
-        </div>
-        <p class="field-hint reporte__criterio">Entran las fichas cerradas y con consentimiento visitadas en el período, aunque les falten integrantes: van con quienes estaban. La visita que los completa (CF002) va en el mes en que se hizo, con la ficha completa. De cada hogar, sólo la visita más reciente.</p>
-        <div class="reporte__acciones">
-          <button type="submit" class="btn btn--ghost" id="btnReporteRevisar">
-            <i class="ph ph-list-checks" aria-hidden="true"></i><span>Revisar</span>
-          </button>
-          <button type="button" class="btn btn--primary" id="btnReporteDescargar">
-            <i class="ph ph-download-simple" aria-hidden="true"></i><span>Descargar archivo</span>
-          </button>
-        </div>
-      </form>
-      <p class="empty-state reporte__error" id="reporteError" hidden role="alert"></p>
-      <div class="reporte__resultado" id="reporteResultado" hidden aria-live="polite"></div>
+          <div class="form-grid form-grid--2col">
+            <div class="field" data-campo="desde">
+              <label for="excelDesde">Desde *</label>
+              <input type="date" id="excelDesde" name="desde" required>
+            </div>
+            <div class="field" data-campo="hasta">
+              <label for="excelHasta">Hasta *</label>
+              <input type="date" id="excelHasta" name="hasta" required>
+            </div>
+          </div>
+          <p class="field-hint reporte__criterio">Entran todas las fichas con consentimiento cuya fecha de visita (ítem 16) está en el período, con todas sus visitas.</p>
+
+          <div class="descarga__contenido">
+            <p class="descarga__etiqueta" id="excelHojasTitulo">Qué trae el libro</p>
+            <ul class="descarga__hojas" aria-labelledby="excelHojasTitulo">
+              <li>Resumen</li>
+              <li>Fichas</li>
+              <li>Familias</li>
+              <li>Integrantes</li>
+              <li>Acciones</li>
+              <li>Seguimientos</li>
+              <li>Alertas</li>
+            </ul>
+            <p class="field-hint">Cada ficha con su vivienda, familias, integrantes, plan de cuidado y alertas. El código de la ficha va en todas las hojas para cruzarlas.</p>
+          </div>
+
+          <div class="descarga__pie">
+            <p class="descarga__archivo">
+              <i class="ph ph-file-xls" aria-hidden="true"></i>
+              <span>Se guarda como <span class="mono descarga__nombre" id="excelNombre"></span></span>
+            </p>
+            <button type="submit" class="btn btn--primary" id="btnExcelDescargar">
+              <i class="ph ph-download-simple" aria-hidden="true"></i><span>Descargar Excel</span>
+            </button>
+          </div>
+          <p class="descarga__sensible">
+            <i class="ph ph-lock-simple" aria-hidden="true"></i>
+            <span>Contiene datos personales y sensibles. La descarga queda registrada.</span>
+          </p>
+        </form>
+        <p class="empty-state reporte__error" id="excelError" hidden role="alert"></p>
+      </div>
     </div>
 
-    <div class="card">
-      <div class="card__header usuarios__cabecera">
-        <div>
-          <h3 class="reportes-tarjeta__titulo">Fichas en Excel</h3>
-          <p class="usuarios__sub">Cada ficha con su vivienda, familias, integrantes, plan de cuidado y alertas, con las preguntas del instrumento y las respuestas escritas.</p>
+    <div class="descarga" id="descargaSiaps" data-descarga="siaps" hidden>
+      <header class="reportes-cabecera">
+        <div class="reportes-cabecera__textos">
+          <div class="descarga__titular">
+            <span class="descarga__icono descarga__icono--plano" aria-hidden="true"><i class="ph ph-file-text"></i></span>
+            <h2 class="reportes-cabecera__titulo" id="reporteTitulo">Archivo plano SI-APS</h2>
+          </div>
+          <p class="reportes-cabecera__sub">El archivo APS124CCFP del anexo técnico (versión 7) para cargar en PISIS. «Revisar» dice antes qué variables quedan vacías y en qué fichas.</p>
         </div>
+      </header>
+      <div class="card">
+        <form id="formReporte" novalidate>
+          <div class="form-grid form-grid--2col">
+            <div class="field" data-campo="desde">
+              <label for="reporteDesde">Desde *</label>
+              <input type="date" id="reporteDesde" name="desde" required>
+            </div>
+            <div class="field" data-campo="hasta">
+              <label for="reporteHasta">Hasta (fecha de corte) *</label>
+              <input type="date" id="reporteHasta" name="hasta" required>
+            </div>
+          </div>
+          <p class="field-hint reporte__criterio">Entran las fichas cerradas y con consentimiento visitadas en el período, aunque les falten integrantes: van con quienes estaban. La visita que los completa (CF002) va en el mes en que se hizo, con la ficha completa. De cada hogar, sólo la visita más reciente.</p>
+          <div class="reporte__acciones">
+            <button type="submit" class="btn btn--ghost" id="btnReporteRevisar">
+              <i class="ph ph-list-checks" aria-hidden="true"></i><span>Revisar</span>
+            </button>
+            <button type="button" class="btn btn--primary" id="btnReporteDescargar">
+              <i class="ph ph-download-simple" aria-hidden="true"></i><span>Descargar archivo</span>
+            </button>
+          </div>
+        </form>
+        <p class="empty-state reporte__error" id="reporteError" hidden role="alert"></p>
+        <div class="reporte__resultado" id="reporteResultado" hidden aria-live="polite"></div>
       </div>
-      <form id="formExcel" novalidate>
-        <div class="form-grid form-grid--2col">
-          <div class="field" data-campo="desde">
-            <label for="excelDesde">Desde *</label>
-            <input type="date" id="excelDesde" name="desde" required>
-          </div>
-          <div class="field" data-campo="hasta">
-            <label for="excelHasta">Hasta *</label>
-            <input type="date" id="excelHasta" name="hasta" required>
-          </div>
-        </div>
-        <p class="field-hint reporte__criterio">Entran todas las fichas con consentimiento diligenciadas en el período, con todas sus visitas. El libro trae una hoja por nivel (fichas, familias, integrantes, acciones, seguimientos y alertas) y el código de la ficha en cada una. Contiene datos personales y sensibles: la descarga queda registrada.</p>
-        <div class="reporte__acciones">
-          <button type="submit" class="btn btn--primary" id="btnExcelDescargar">
-            <i class="ph ph-file-xls" aria-hidden="true"></i><span>Descargar Excel</span>
-          </button>
-        </div>
-      </form>
-      <p class="empty-state reporte__error" id="excelError" hidden role="alert"></p>
     </div>
   </section>
 

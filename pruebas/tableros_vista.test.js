@@ -380,10 +380,10 @@ async function principal() {
   w.cambiarVista('inicio');
   verificar('el menú lateral se oculta y la página vuelve a su ancho',
     doc.getElementById('reportesMenu').hidden && !doc.querySelector('.app-main').classList.contains('app-main--reportes'));
-  w.REPORTES.abrir('descargas');
+  w.REPORTES.abrir('excel');
   verificar('las descargas también son del apartado',
     doc.getElementById('view-reporte').classList.contains('is-active') && !doc.getElementById('reportesMenu').hidden &&
-    doc.querySelector('#reportesMenu [data-reporte="descargas"]').getAttribute('aria-current') === 'page');
+    doc.querySelector('#reportesMenu [data-reporte="excel"]').getAttribute('aria-current') === 'page');
 
   console.log('\n---------------------------------------------');
   console.log('Pasadas: ' + pasadas + '   Fallidas: ' + fallidas);
