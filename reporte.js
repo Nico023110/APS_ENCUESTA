@@ -1,12 +1,13 @@
 /* =========================================================
-   Encuesta_APS — Reporte SI-APS (vista «Reporte SI-APS»)
+   Encuesta_APS — Descargas (vista «reporte»)
    ---------------------------------------------------------
-   Genera el archivo plano APS124CCFP del anexo técnico para PISIS y las
-   fichas en Excel. Sólo la ven quienes tienen reporte.generar
-   (coordinación, administrador y maestro); es la vista «Descargas» del
-   apartado «Reportes» y se abre desde su menú lateral (tableros.js).
+   Las fichas en Excel y el archivo plano APS124CCFP del anexo técnico para
+   PISIS. Sólo la ven quienes tienen reporte.generar (coordinación,
+   administrador y maestro). Es la vista «Descargas» del apartado «Reportes»:
+   cada descarga tiene su ítem en el menú lateral (tableros.js) y se ve una a
+   la vez; abrir('excel') o abrir('siaps').
 
-   Dos pasos, los dos contra /api/reporte_sispro (POST):
+   Todo contra /api/reporte_sispro (POST):
      Revisar            el resumen: cuántos registros saldrían y qué
                         variables quedan vacías o sin código, con los
                         códigos de ficha a corregir. No trae datos personales.
@@ -48,6 +49,12 @@
       desde: fechaIso(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)),
       hasta: fechaIso(new Date(hoy.getFullYear(), hoy.getMonth(), 0))
     };
+  }
+
+  /* Del primero del mes a hoy, como «Este mes» en Productividad. */
+  function mesActual() {
+    const hoy = new Date();
+    return { desde: fechaIso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hasta: fechaIso(hoy) };
   }
 
   function periodo() {
@@ -282,9 +289,48 @@
      Fichas en Excel
      --------------------------------------------------------- */
 
+  const PERIODOS_EXCEL = { mes: mesActual, 'mes-anterior': mesAnterior };
+
   function mostrarErrorExcel(texto) {
     $('excelError').textContent = texto;
     $('excelError').hidden = !texto;
+  }
+
+  /* Marca el período de un toque que coincide con las fechas escritas, si
+     alguno coincide, y dice con qué nombre se guardará el libro: el mismo
+     que arma api/_excel_fichas.js, para encontrarlo luego en Descargas. */
+  function alCambiarPeriodoExcel() {
+    const desde = $('excelDesde').value;
+    const hasta = $('excelHasta').value;
+    document.querySelectorAll('[data-periodo-excel]').forEach(function (boton) {
+      const p = PERIODOS_EXCEL[boton.dataset.periodoExcel]();
+      boton.setAttribute('aria-pressed', p.desde === desde && p.hasta === hasta ? 'true' : 'false');
+    });
+    const nombre = desde && hasta && desde <= hasta
+      ? 'Fichas_caracterizacion_' + desde.replace(/-/g, '') + '_' + hasta.replace(/-/g, '') + '.xlsx'
+      : '—';
+    /* En pantallas angostas el nombre se parte después de un «_», no a mitad de una fecha. */
+    const destino = $('excelNombre');
+    destino.textContent = '';
+    nombre.split('_').forEach(function (parte, i, partes) {
+      const ultima = i === partes.length - 1;
+      destino.appendChild(document.createTextNode(ultima ? parte : parte + '_'));
+      if (!ultima) destino.appendChild(document.createElement('wbr'));
+    });
+  }
+
+  function fijarPeriodoExcel(clave) {
+    const p = PERIODOS_EXCEL[clave]();
+    $('excelDesde').value = p.desde;
+    $('excelHasta').value = p.hasta;
+    mostrarErrorExcel('');
+    alCambiarPeriodoExcel();
+  }
+
+  function excelOcupado(activo) {
+    ['btnExcelDescargar', 'excelDesde', 'excelHasta'].forEach(function (id) { $(id).disabled = activo; });
+    document.querySelectorAll('[data-periodo-excel]').forEach(function (boton) { boton.disabled = activo; });
+    $('formExcel').setAttribute('aria-busy', activo ? 'true' : 'false');
   }
 
   async function descargarExcel(evento) {
@@ -294,8 +340,7 @@
     if (!desde || !hasta) { mostrarErrorExcel('Indique las dos fechas del período.'); return; }
     if (desde > hasta) { mostrarErrorExcel('La fecha inicial es posterior a la final.'); return; }
     mostrarErrorExcel('');
-    ['btnExcelDescargar', 'excelDesde', 'excelHasta'].forEach(function (id) { $(id).disabled = true; });
-    $('formExcel').setAttribute('aria-busy', 'true');
+    excelOcupado(true);
     try {
       const respuesta = await fetch('/api/reporte_sispro', {
         method: 'POST',
@@ -308,14 +353,28 @@
     } catch (error) {
       mostrarErrorExcel('No fue posible generar el Excel: ' + error.message);
     } finally {
-      ['btnExcelDescargar', 'excelDesde', 'excelHasta'].forEach(function (id) { $(id).disabled = false; });
-      $('formExcel').setAttribute('aria-busy', 'false');
+      excelOcupado(false);
     }
   }
 
-  function abrirVista() {
+  /* ---------------------------------------------------------
+     Cuál descarga se ve
+     --------------------------------------------------------- */
+
+  /* Cada descarga y el título que nombra la vista mientras está a la vista. */
+  const DESCARGAS = { excel: 'excelTitulo', siaps: 'reporteTitulo' };
+
+  /* Sin decir cuál (o con una que no existe), las fichas en Excel. El menú
+     lateral lee data-descarga para marcar la que está a la vista. */
+  function abrirVista(cual) {
     if (!SESION.puede('reporte.generar')) return;
+    const clave = Object.prototype.hasOwnProperty.call(DESCARGAS, cual) ? cual : 'excel';
+    const vista = $('view-reporte');
+    vista.dataset.descarga = clave;
+    vista.setAttribute('aria-labelledby', DESCARGAS[clave]);
+    vista.querySelectorAll('.descarga').forEach(function (bloque) { bloque.hidden = bloque.dataset.descarga !== clave; });
     cambiarVista('reporte');
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
   }
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -325,8 +384,14 @@
     $('reporteHasta').value = p.hasta;
     $('formReporte').addEventListener('submit', revisar);
     $('btnReporteDescargar').addEventListener('click', descargar);
-    $('excelDesde').value = p.desde;
-    $('excelHasta').value = p.hasta;
+    fijarPeriodoExcel('mes-anterior');
+    document.querySelectorAll('[data-periodo-excel]').forEach(function (boton) {
+      boton.addEventListener('click', function () { fijarPeriodoExcel(boton.dataset.periodoExcel); });
+    });
+    ['excelDesde', 'excelHasta'].forEach(function (id) {
+      $(id).addEventListener('input', alCambiarPeriodoExcel);
+      $(id).addEventListener('change', alCambiarPeriodoExcel);
+    });
     $('formExcel').addEventListener('submit', descargarExcel);
   });
 

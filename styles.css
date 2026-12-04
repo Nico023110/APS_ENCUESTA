@@ -8316,11 +8316,51 @@ div.productividad__vacio p { margin: 0; max-width: 60ch; }
   line-height: 1.55;
   color: var(--ink-500);
 }
-.reportes-tarjeta__titulo {
-  font-size: var(--fs-h2);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink-900);
+/* ---- Descargas: cada una con su icono, lo que trae y cómo se guarda ------ */
+.descarga[hidden] { display: none; }
+.descarga__titular { display: flex; align-items: center; gap: var(--s-3); }
+.descarga__icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-core);
+  font-size: 26px;
+}
+.descarga__icono--excel { background: var(--ok-50); color: var(--ok-700); box-shadow: inset 0 0 0 1px var(--ok-100); }
+.descarga__icono--plano { background: var(--brand-50); color: var(--brand-600); box-shadow: inset 0 0 0 1px var(--brand-100); }
+.descarga__contenido { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--ink-100); }
+.descarga__contenido .field-hint { margin: var(--s-3) 0 0; }
+.descarga__etiqueta { margin: 0 0 var(--s-2); font-size: var(--fs-label); font-weight: 700; color: var(--ink-800); }
+.descarga__hojas { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.descarga__hojas li {
+  padding: 4px 12px;
+  border-radius: var(--r-chip);
+  background: var(--ink-50);
+  box-shadow: inset 0 0 0 1px var(--ink-100);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ink-700);
+}
+.descarga__pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-5);
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--ink-100);
+}
+.descarga__archivo { display: flex; align-items: center; gap: var(--s-2); min-width: 0; margin: 0; font-size: var(--fs-small); color: var(--ink-500); }
+.descarga__archivo i { flex: none; font-size: 22px; color: var(--ok-700); }
+.descarga__nombre { display: block; color: var(--ink-800); font-weight: 600; overflow-wrap: anywhere; }
+.descarga__sensible { display: flex; align-items: flex-start; gap: var(--s-2); margin: var(--s-3) 0 0; font-size: var(--fs-small); color: var(--ink-500); }
+.descarga__sensible i { flex: none; margin-top: 1px; font-size: 16px; }
+@media (max-width: 720px) {
+  .descarga__icono { width: 38px; height: 38px; font-size: 22px; }
+  .descarga__pie .btn { width: 100%; justify-content: center; }
 }
 
 /* ---- Filtros: una sola barra encima de todo lo que filtran -------------- */

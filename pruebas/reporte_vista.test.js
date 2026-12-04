@@ -1,10 +1,11 @@
 /* =========================================================================
-   Vista «Reporte SI-APS» en el navegador (jsdom)
+   Vista «Descargas» (fichas en Excel y archivo SI-APS) en el navegador (jsdom)
    -------------------------------------------------------------------------
        node pruebas/reporte_vista.test.js
 
    Monta index.html con una sesión en caché y un fetch simulado, y comprueba
-   que la vista sólo aparece con reporte.generar, que pide el resumen y el
+   que la vista sólo aparece con reporte.generar, que cada descarga tiene su
+   ítem en el menú lateral y se ve sola, que pide el resumen y el
    archivo por POST con la cabecera anti-CSRF, que pinta lo que devuelve el
    servidor como texto (nunca como HTML) y que dispara la descarga.
 
@@ -143,10 +144,27 @@ async function principal() {
 
   Array.from(doc.querySelectorAll('#menuUsuario .app-menu__item'))
     .find(function (b) { return b.textContent.trim() === 'Reportes'; }).click();
-  doc.querySelector('#reportesMenu [data-reporte="descargas"]').click();
-  verificar('«Archivo SI-APS y Excel» en el menú lateral de Reportes abre la vista',
-    doc.getElementById('view-reporte').classList.contains('is-active') &&
-    doc.querySelector('#reportesMenu [data-reporte="descargas"]').getAttribute('aria-current') === 'page');
+  const itemsDescargas = Array.from(doc.querySelectorAll('#reportesGrupoDescargas ~ [data-reporte]'));
+  verificar('el grupo Descargas del menú lateral trae «Fichas en Excel» primero y «Archivo plano SI-APS» después',
+    itemsDescargas.map(function (b) { return b.dataset.reporte + ':' + b.textContent.trim(); }).join('|') ===
+      'excel:Fichas en Excel|siaps:Archivo plano SI-APS' && itemsDescargas.every(function (b) { return !b.hidden; }),
+    itemsDescargas.map(function (b) { return b.textContent.trim(); }).join('|'));
+
+  /* Una descarga a la vista: la marcada en el menú, con su título nombrando la vista. */
+  const aLaVista = function (cual, titulo) {
+    const vista = doc.getElementById('view-reporte');
+    const otra = cual === 'excel' ? 'siaps' : 'excel';
+    return vista.classList.contains('is-active') && vista.dataset.descarga === cual &&
+      vista.getAttribute('aria-labelledby') === titulo && doc.getElementById(titulo).textContent.trim() !== '' &&
+      !vista.querySelector('.descarga[data-descarga="' + cual + '"]').hidden &&
+      vista.querySelector('.descarga[data-descarga="' + otra + '"]').hidden &&
+      doc.querySelector('#reportesMenu [data-reporte="' + cual + '"]').getAttribute('aria-current') === 'page' &&
+      doc.querySelector('#reportesMenu [data-reporte="' + otra + '"]').getAttribute('aria-current') === null;
+  };
+  doc.querySelector('#reportesMenu [data-reporte="excel"]').click();
+  verificar('«Fichas en Excel» en el menú lateral abre sólo las fichas en Excel', aLaVista('excel', 'excelTitulo'));
+  doc.querySelector('#reportesMenu [data-reporte="siaps"]').click();
+  verificar('«Archivo plano SI-APS» abre sólo el archivo plano', aLaVista('siaps', 'reporteTitulo'));
 
   doc.getElementById('reporteDesde').value = '2026-08-31';
   doc.getElementById('reporteHasta').value = '2026-08-01';
@@ -182,24 +200,49 @@ async function principal() {
     JSON.stringify(segunda));
   verificar('y lo descarga con el nombre oficial', w.__descargas[0] === RESUMEN.nombreArchivo, JSON.stringify(w.__descargas));
 
-  verificar('«Fichas en Excel» propone el mes anterior', doc.getElementById('excelDesde').value === iso(inicio) &&
-    doc.getElementById('excelHasta').value === iso(fin));
-  doc.getElementById('excelDesde').value = '2026-08-31';
-  doc.getElementById('excelHasta').value = '2026-08-01';
+  w.REPORTES.abrir('excel');
+  verificar('REPORTES.abrir(\'excel\') vuelve a las fichas en Excel', aLaVista('excel', 'excelTitulo'));
+  const pulsado = function (clave) {
+    return doc.querySelector('[data-periodo-excel="' + clave + '"]').getAttribute('aria-pressed') === 'true';
+  };
+  const nombreExcel = function () { return doc.getElementById('excelNombre').textContent.trim(); };
+  const sinGuiones = function (fecha) { return fecha.replace(/-/g, ''); };
+  verificar('«Fichas en Excel» propone el mes anterior, con «Mes anterior» marcado', doc.getElementById('excelDesde').value === iso(inicio) &&
+    doc.getElementById('excelHasta').value === iso(fin) && pulsado('mes-anterior') && !pulsado('mes'));
+  verificar('y dice con qué nombre se guardará el libro',
+    nombreExcel() === 'Fichas_caracterizacion_' + sinGuiones(iso(inicio)) + '_' + sinGuiones(iso(fin)) + '.xlsx', nombreExcel());
+  doc.querySelector('[data-periodo-excel="mes"]').click();
+  verificar('«Este mes» va del primero del mes a hoy',
+    doc.getElementById('excelDesde').value === iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)) &&
+    doc.getElementById('excelHasta').value === iso(hoy) && pulsado('mes') && !pulsado('mes-anterior') &&
+    nombreExcel().indexOf('_' + sinGuiones(iso(hoy)) + '.xlsx') !== -1, nombreExcel());
+  verificar('el libro dice qué hojas trae',
+    Array.from(doc.querySelectorAll('#descargaExcel .descarga__hojas li')).map(function (li) { return li.textContent.trim(); }).join(',') ===
+      'Resumen,Fichas,Familias,Integrantes,Acciones,Seguimientos,Alertas');
+
+  const escribir = function (id, valor) {
+    doc.getElementById(id).value = valor;
+    doc.getElementById(id).dispatchEvent(new w.Event('input', { bubbles: true }));
+  };
+  escribir('excelDesde', '2026-08-31');
+  escribir('excelHasta', '2026-08-01');
+  verificar('con fechas a mano no queda marcado ningún período de un toque, y al revés no hay nombre',
+    !pulsado('mes') && !pulsado('mes-anterior') && nombreExcel() === '—', nombreExcel());
   doc.getElementById('formExcel').dispatchEvent(new w.Event('submit', { cancelable: true }));
   await esperar(20);
   verificar('Excel con fechas al revés: avisa y no llama al servidor',
     !doc.getElementById('excelError').hidden && w.__peticiones.length === 2, doc.getElementById('excelError').textContent);
-  doc.getElementById('excelDesde').value = '2026-08-01';
-  doc.getElementById('excelHasta').value = '2026-08-31';
+  escribir('excelDesde', '2026-08-01');
+  escribir('excelHasta', '2026-08-31');
   doc.getElementById('formExcel').dispatchEvent(new w.Event('submit', { cancelable: true }));
   await esperar(50);
   const tercera = w.__peticiones[2] || {};
   verificar('«Descargar Excel» pide el libro por POST con la cabecera anti-CSRF',
     tercera.metodo === 'POST' && tercera.cuerpo && tercera.cuerpo.formato === 'excel' && tercera.cuerpo.desde === '2026-08-01' &&
     tercera.csrf === 'fetch', JSON.stringify(tercera));
-  verificar('y lo descarga con el nombre que manda el servidor', w.__descargas[1] === 'Fichas_caracterizacion_20260801_20260831.xlsx',
-    JSON.stringify(w.__descargas));
+  verificar('y lo descarga con el nombre que manda el servidor, el mismo que anunciaba',
+    w.__descargas[1] === 'Fichas_caracterizacion_20260801_20260831.xlsx' && w.__descargas[1] === nombreExcel(),
+    JSON.stringify(w.__descargas) + ' / ' + nombreExcel());
 
   console.log('\n=== 2. Sin reporte.generar (enfermería) ===');
 
