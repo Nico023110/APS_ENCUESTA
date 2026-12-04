@@ -2754,8 +2754,9 @@ button.atencion__fila:focus-visible {
 /* ---- Tarjeta de ficha (2026-11-12) ---------------------------------------
    Tres grupos, de lo que identifica a lo que es rutina:
    1. cuál es: código, estado en la base y plan de cuidado;
-   2. dónde y cuándo: territorio, microterritorio y dirección como un solo
-      bloque («Lugar»), y caracterización y subida lado a lado;
+   2. dónde, cuándo y quién: territorio, microterritorio y dirección como un
+      solo bloque («Lugar»); caracterización y subida lado a lado, y debajo
+      el EBS y quien la diligenció;
    3. lo demás, un dato por línea y apagado cuando no dice nada («No», «No
       aplica», «Sin modificaciones»): antes pesaba igual que una alerta. Lo
       excepcional conserva su distintivo de color.
@@ -2797,19 +2798,20 @@ button.atencion__fila:focus-visible {
 #historialTable td:is([data-label="Microterritorio"], [data-label="Dirección"]) { margin-top: calc(-1 * var(--s-3)); }
 #historialTable td:is([data-label="Microterritorio"], [data-label="Dirección"])::before { display: none; }
 
-/* Cuándo: la visita y la subida, lado a lado. */
-#historialTable td:is([data-label="Caracterización"], [data-label="Subida"]) { order: 2; }
+/* Cuándo y quién: la visita y la subida, y debajo el EBS y quien la
+   diligenció, de a dos. */
+#historialTable td:is([data-label="Caracterización"], [data-label="Subida"], [data-label="EBS"], [data-label="Diligenció"]) { order: 2; }
 #historialTable td[data-label="Subida"] .celda-hora { margin-top: 0; }
 
 /* Lo demás: rótulo y valor en la misma línea. */
-#historialTable td:is([data-label="Personas/Hab."], [data-label="Hacinamiento"], [data-label="Situación inminente"], [data-label="Modificación"]) {
+#historialTable td:is([data-label="Vivienda"], [data-label="Situación inminente"], [data-label="Modificación"]) {
   order: 3;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 6px;
 }
-#historialTable td:is([data-label="Personas/Hab."], [data-label="Hacinamiento"], [data-label="Situación inminente"], [data-label="Modificación"])::before {
+#historialTable td:is([data-label="Vivienda"], [data-label="Situación inminente"], [data-label="Modificación"])::before {
   content: attr(data-label) ":";
   font-size: var(--fs-small);
   font-weight: 500;
@@ -2817,12 +2819,13 @@ button.atencion__fila:focus-visible {
   text-transform: none;
   color: var(--ink-500);
 }
+#historialTable td[data-label="Vivienda"] { grid-column: 1 / -1; }
 #historialTable td:is([data-label="Situación inminente"], [data-label="Modificación"]) {
   grid-column: 1 / -1;
   margin-top: calc(-1 * var(--s-2));
 }
 /* Sin novedad: texto llano, no distintivo. */
-#historialTable td:is([data-label="Hacinamiento"], [data-label="Situación inminente"], [data-label="Modificación"]) .badge:is(.badge--neutral, .badge--success) {
+#historialTable td:is([data-label="Situación inminente"], [data-label="Modificación"]) .badge:is(.badge--neutral, .badge--success) {
   padding: 0;
   background: none;
   box-shadow: none;
@@ -2897,11 +2900,11 @@ button.atencion__fila:focus-visible {
 
 /* Las acciones van al pie de la tarjeta. Las tarjetas de una misma fila
    miden lo mismo, y con las acciones pegadas al último dato quedaban a
-   alturas distintas y con un hueco abajo. La tarjeta tiene nueve renglones
-   de datos (ficha, plan, tres de lugar, fechas, personas y hacinamiento,
-   situación, modificación) y el décimo, el de las acciones, toma lo que
-   sobra: pruebas/historial_roles.test.js cuenta las celdas. */
-#historialTable tr.historial-ficha { grid-template-rows: repeat(9, auto) 1fr; }
+   alturas distintas y con un hueco abajo. La tarjeta tiene diez renglones
+   de datos (ficha, plan, tres de lugar, fechas, EBS y quien la diligenció,
+   vivienda, situación, modificación) y el undécimo, el de las acciones, toma
+   lo que sobra: pruebas/historial_roles.test.js cuenta las celdas. */
+#historialTable tr.historial-ficha { grid-template-rows: repeat(10, auto) 1fr; }
 
 #historialTable td.actions-cell {
   grid-column: 1 / -1;

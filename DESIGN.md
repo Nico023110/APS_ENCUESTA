@@ -349,9 +349,13 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   escritorio. El marcado sigue siendo `<table>` por semántica y el CSS lo
   reorganiza en tarjetas de `minmax(320px, 1fr)` con `data-label`. La tarjeta
   va de lo que identifica a lo rutinario: código, estado y plan de cuidado;
-  «Lugar» (territorio, microterritorio y dirección como un bloque) y las dos
-  fechas lado a lado; y el resto, un dato por línea. Lo que no dice nada («No»,
-  «No aplica», «Sin modificaciones») va en texto llano; lo excepcional
+  «Lugar» (territorio, microterritorio y dirección como un bloque), las dos
+  fechas lado a lado y debajo, también de a dos, el EBS y quien la diligenció
+  (su nombre como nombre propio, no en mayúsculas); y el resto, un dato por
+  línea: «Vivienda: 2 familias · 7 personas», situación inminente y
+  modificación (el hacinamiento salió de la tarjeta el 2026‑12‑04: queda en
+  «Ver» y en Inicio). Lo que no dice nada («No aplica», «Sin
+  modificaciones») va en texto llano; lo excepcional
   conserva su distintivo. Las celdas se eligen por su `data-label`, nunca por
   su posición. Las acciones van **al pie**: en una fila de tarjetas los
   botones quedan a la misma altura, y el aire sobrante queda sobre el filete,

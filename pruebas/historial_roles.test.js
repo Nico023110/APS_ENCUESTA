@@ -108,7 +108,7 @@ function montar() {
   window.addEventListener('error', (e) => errores.push(e.message));
 
   window.eval(fuentes + ';\nwindow.__api = { refrescarFichasDelServidor, renderizarHistorial, abrirCorreccionDeEncuesta, ' +
-    'enCorreccion: function () { return encuestaEnCorreccion; }, salirDeCorreccion };');
+    'enCorreccion: function () { return encuestaEnCorreccion; }, salirDeCorreccion, quienDiligencio, textoVivienda, textoSeguro };');
   window.document.dispatchEvent(new window.Event('DOMContentLoaded', { bubbles: true }));
   return {
     window, doc: window.document, errores, api: window.__api, almacen, peticiones,
@@ -221,20 +221,35 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
   check('Sin errores de JS', app.errores.length === 0, app.errores.join(' | '));
 
-  /* styles.css pone las acciones al pie con nueve renglones de datos y uno
+  console.log('\n=== Tarjeta: quién la hizo y la vivienda ===');
+  check('El EBS de la ficha va en su celda', Array.from(app.doc.querySelectorAll('#historialTableBody td[data-label="EBS"]'))
+    .every(function (td) { return td.textContent === 'EBS12'; }));
+  check('El nombre de la base se lee como nombre propio, no en mayúsculas',
+    app.api.quienDiligencio({ responsableNombre: 'ANA MARÍA DE LA CRUZ' }) === 'Ana María de la Cruz');
+  check('  sin el nombre (aún no sube y nadie con ese documento entró aquí), el final del documento',
+    app.api.quienDiligencio({ responsableNumeroId: '1144000100' }) === 'Documento terminado en 0100');
+  check('  y se escapa al pintarlo', app.api.textoSeguro(app.api.quienDiligencio({ responsableNombre: '<img src=x onerror=alert(1)>' }))
+    .indexOf('<img') === -1);
+  check('Vivienda con las cuentas de la base: «2 familias · 7 personas»',
+    app.api.textoVivienda({ composicion: { familias: 2, personas: 7 } }) === '2 familias · 7 personas');
+  check('  y con las familias de una ficha del dispositivo, en singular',
+    app.api.textoVivienda({ familias: [{ integrantes: [{}] }] }) === '1 familia · 1 persona');
+  check('  sin datos, un guion', app.api.textoVivienda({}) === '—');
+
+  /* styles.css pone las acciones al pie con diez renglones de datos y uno
      que toma lo que sobra: si la tarjeta gana o pierde una celda, hay que
      ajustar ese número. */
   console.log('\n=== Tarjeta: acciones al pie ===');
   const etiquetas = Array.from(app.doc.querySelectorAll('#historialTableBody tr.historial-ficha')).map(function (tr) {
     return Array.from(tr.children).map(function (td) { return td.dataset.label || td.className; }).join('|');
   });
-  check('cada tarjeta tiene las 13 celdas de siempre (nueve renglones de datos y las acciones)',
+  check('cada tarjeta tiene sus 14 celdas (diez renglones de datos y las acciones)',
     etiquetas.length > 0 && etiquetas.every(function (e) {
-      return e === 'Ficha|Estado|Plan de cuidado|Caracterización|Subida|Modificación|Territorio|Microterritorio|Dirección|' +
-        'Personas/Hab.|Hacinamiento|Situación inminente|actions-cell';
+      return e === 'Ficha|Estado|Plan de cuidado|Caracterización|Subida|EBS|Diligenció|Modificación|Territorio|' +
+        'Microterritorio|Dirección|Vivienda|Situación inminente|actions-cell';
     }), etiquetas[0]);
   const estilos = fs.readFileSync(path.join(BASE, 'styles.css'), 'utf8');
-  check('  y styles.css las reparte así', /#historialTable tr\.historial-ficha \{ grid-template-rows: repeat\(9, auto\) 1fr; \}/.test(estilos));
+  check('  y styles.css las reparte así', /#historialTable tr\.historial-ficha \{ grid-template-rows: repeat\(10, auto\) 1fr; \}/.test(estilos));
 
   console.log('\n---------------------------------------------');
   console.log('Pasadas: ' + ok + '   Fallidas: ' + fail);

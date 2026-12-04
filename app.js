@@ -2235,10 +2235,51 @@ function textoDePendientesAjenas(grupos) {
     '. Sólo quien las capturó puede subirlas: pídales que ingresen aquí con señal y toquen «Sincronizar ahora».';
 }
 
-function badgeHacinamiento(valor) {
-  if (valor === 'si') return '<span class="badge badge--danger">Sí</span>';
-  if (valor === 'no') return '<span class="badge badge--success">No</span>';
-  return '<span class="badge badge--neutral">—</span>';
+/* El nombre llega casi siempre en mayúsculas sostenidas, como en el
+   documento; en la tarjeta se lee como nombre propio («Ana María de la
+   Cruz»), igual que en la lista de usuarios. */
+const PARTICULAS_DEL_NOMBRE = ['de', 'del', 'la', 'las', 'los', 'y', 'e'];
+function nombrePropio(texto) {
+  return String(texto || '').toLocaleLowerCase('es-CO').split(/\s+/).filter(Boolean).map(function (parte, i) {
+    if (i > 0 && PARTICULAS_DEL_NOMBRE.indexOf(parte) !== -1) return parte;
+    return parte.charAt(0).toLocaleUpperCase('es-CO') + parte.slice(1);
+  }).join(' ');
+}
+
+/* Quién la diligenció (ítem 13). La base trae el nombre; una ficha que
+   todavía no sube sólo tiene el documento: se busca entre quienes han
+   entrado en este equipo, y si no, se nombra por el final del documento. */
+function quienDiligencio(encuesta) {
+  if (encuesta.responsableNombre) return nombrePropio(encuesta.responsableNombre);
+  const documento = String(encuesta.capturadaPor || encuesta.responsableNumeroId || '');
+  if (!documento) return null;
+  const nombre = nombreEnElEquipo(documento);
+  if (nombre) return nombrePropio(nombre);
+  const usuario = typeof SESION !== 'undefined' && SESION.usuario ? SESION.usuario() : null;
+  if (usuario && usuario.nombre &&
+      normalizarDocumentoBusqueda(usuario.documento) === normalizarDocumentoBusqueda(documento)) {
+    return nombrePropio(usuario.nombre);
+  }
+  return 'Documento terminado en ' + documento.slice(-4);
+}
+
+/* La vivienda en esta visita: familias y personas caracterizadas. La base
+   trae las cuentas (composicion); la ficha del dispositivo, sus familias. */
+function textoVivienda(encuesta) {
+  let familias;
+  let personas;
+  if (encuesta.composicion) {
+    familias = Number(encuesta.composicion.familias) || 0;
+    personas = Number(encuesta.composicion.personas) || 0;
+  } else if (Array.isArray(encuesta.familias)) {
+    familias = encuesta.familias.length;
+    personas = encuesta.familias.reduce(function (total, familia) {
+      return total + (Array.isArray(familia && familia.integrantes) ? familia.integrantes.length : 0);
+    }, 0);
+  } else {
+    return '—';
+  }
+  return textoCantidad(familias, 'familia', 'familias') + ' · ' + textoCantidad(personas, 'persona', 'personas');
 }
 
 /**
@@ -2606,15 +2647,12 @@ function renderizarHistorial() {
       periodoAnterior = periodo.clave;
       const n = porPeriodo[periodo.clave];
       encabezado = '<tr class="historial-periodo" data-periodo="' + escaparHtml(periodo.clave) + '">' +
-        '<th colspan="13" scope="colgroup">' +
+        '<th colspan="14" scope="colgroup">' +
           '<span class="historial-periodo__titulo">' + escaparHtml(periodo.titulo) + '</span>' +
           '<span class="historial-periodo__conteo">' + n + (n === 1 ? ' ficha' : ' fichas') + '</span>' +
         '</th>' +
       '</tr>';
     }
-    const personasPorHabitacion = encuesta.personasPorHabitacion === null || encuesta.personasPorHabitacion === undefined
-      ? '—' : encuesta.personasPorHabitacion;
-
     /* RN-228: una ficha que ya está en la base sólo se completa —«Evolucionar
        plan», si el plan quedó pendiente—. Corregirla es de la coordinación,
        el administrador y el maestro; el personal asistencial la corrige con
@@ -2683,12 +2721,14 @@ function renderizarHistorial() {
               ? '<span class="celda-hora">' + formatearHora(encuesta.recibidaEn) + '</span>'
               : '')
           : textoSubida(encuesta)) + '</td>' +
+        /* Quién la hizo: el EBS y la persona que la diligenció (ítem 13). */
+        '<td data-label="EBS">' + textoSeguro(encuesta.equipoSaludId) + '</td>' +
+        '<td data-label="Diligenció">' + textoSeguro(quienDiligencio(encuesta)) + '</td>' +
         '<td data-label="Modificación">' + textoModificacion(encuesta) + '</td>' +
         '<td data-label="Territorio">' + textoTerritorio(encuesta) + '</td>' +
         '<td data-label="Microterritorio">' + textoMicroterritorio(encuesta) + '</td>' +
         '<td data-label="Dirección">' + textoSeguro(encuesta.direccion) + '</td>' +
-        '<td data-label="Personas/Hab.">' + personasPorHabitacion + '</td>' +
-        '<td data-label="Hacinamiento">' + badgeHacinamiento(encuesta.hacinamiento) + '</td>' +
+        '<td data-label="Vivienda">' + textoVivienda(encuesta) + '</td>' +
         '<td data-label="Situación inminente">' + badgeSituacion(encuesta.situacionInminente) + '</td>' +
         '<td class="actions-cell">' +
           '<div class="acciones-ficha">' +
