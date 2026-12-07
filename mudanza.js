@@ -19,6 +19,11 @@
      apertura        desde ese instante se invita a ir a la dirección nueva
                      (vacía o igual al corte: a la misma hora del corte).
      mensaje         si no está vacío, reemplaza el texto de la franja previa.
+     inhabilitar     true: desde la apertura, en vez del bloque y la alerta,
+                     una pantalla completa que no se cierra, con la dirección
+                     nueva en grande (en el acceso, la aplicación e Instalar).
+                     Sólo deja pasar a quien tiene fichas sin sincronizar en
+                     el equipo, y sólo para sincronizarlas.
 
    ADEMÁS, AL ENTRAR A LA APLICACIÓN (no en el acceso ni en Instalar), una
    ventana de alerta con lo mismo, que se cierra con «Entendido»: una vez por
@@ -60,6 +65,7 @@
   const SERVIDOR = 'servidor institucional';
   const CLAVE_ALERTA_VISTA = 'aps_mudanza_alerta_vista';
   const ID_ALERTA = 'mudanzaAlerta';
+  const ID_PANTALLA = 'mudanzaPantalla';
 
   let configuracion = normalizar(leerGuardada());
   let estadoSincronia = null;
@@ -67,6 +73,11 @@
   let firmaPintada = '';
   let firmaAlerta = '';
   let focoAntesDeLaAlerta = null;
+  let firmaPantalla = '';
+  /* «Entrar para sincronizar»: aparta la pantalla sólo en esta carga de la
+     página. Al entrar a la aplicación vuelve a salir, con «Sincronizar ahora». */
+  let pantallaApartada = false;
+  let inertesPorLaPantalla = [];
 
   /* ---------------------------------------------------------
      Configuración
@@ -101,7 +112,8 @@
       host: nueva.host,
       corte: corte,
       apertura: isNaN(apertura) || apertura < corte ? corte : apertura,
-      mensaje: typeof cruda.mensaje === 'string' ? cruda.mensaje.trim().slice(0, 600) : ''
+      mensaje: typeof cruda.mensaje === 'string' ? cruda.mensaje.trim().slice(0, 600) : '',
+      inhabilitar: cruda.inhabilitar === true
     };
   }
 
@@ -133,6 +145,10 @@
     if (ahora < configuracion.corte) return 'aviso';
     if (ahora < configuracion.apertura) return 'cerrada';
     return 'mudada';
+  }
+
+  function inhabilitada() {
+    return fase() === 'mudada' && configuracion.inhabilitar === true;
   }
 
   function cerrada() {
@@ -303,6 +319,46 @@
     return salida;
   }
 
+  /* La pantalla completa (inhabilitar): la dirección nueva en grande. Lo único
+     que deja hacer aquí es sincronizar lo que quedó en el equipo. */
+  function contenidoPantalla(pagina) {
+    const c = configuracion;
+    const salida = {
+      titulo: 'El sistema se migró al ' + SERVIDOR,
+      antes: 'Esta dirección ya no se usa. La aplicación ahora funciona en:',
+      despues: pagina === 'instalar'
+        ? 'No instale esta: instálela desde allá. Si ya tiene esta instalada, sincronice primero sus fichas y después desinstálela.'
+        : 'Entre con el mismo usuario y contraseña. Si la tenía instalada en el teléfono, instálela de nuevo desde allá.',
+      pendientes: [],
+      acciones: []
+    };
+    if (pagina === 'acceso') {
+      const n = sinSubirAntesDeEntrar();
+      if (n > 0) {
+        salida.pendientes.push('En este equipo hay ' + cantidad(n, 'ficha sin sincronizar', 'fichas sin sincronizar') +
+          ' y no pasa' + (n === 1 ? '' : 'n') + ' sola' + (n === 1 ? '' : 's') + ' al servidor nuevo. ' +
+          'Quien la' + (n === 1 ? '' : 's') + ' capturó debe entrar aquí y sincronizarla' + (n === 1 ? '' : 's') + ' antes de cambiarse.');
+        salida.acciones.push({ tipo: 'apartar', texto: 'Entrar para sincronizar' });
+      }
+      return salida;
+    }
+    if (pagina !== 'aplicacion') return salida;
+    const s = estadoSincronia;
+    if (s && s.pendientes > 0) {
+      salida.pendientes.push((s.pendientes === 1 ? 'Le falta 1 ficha por sincronizar: sólo está' : 'Le faltan ' + s.pendientes + ' fichas por sincronizar: sólo están') +
+        ' en este equipo y no pasa' + (s.pendientes === 1 ? '' : 'n') + ' sola' + (s.pendientes === 1 ? '' : 's') +
+        ' al servidor nuevo. Sincronícela' + (s.pendientes === 1 ? '' : 's') + ' antes de cambiarse.');
+      salida.acciones.push(accionSincronizar(s));
+    }
+    if (s && (s.conOtraLlave || s.ajenas > 0)) {
+      salida.pendientes.push(s.conOtraLlave
+        ? 'Falta abrir lo que guardó con su contraseña anterior para poder sincronizarlo.'
+        : 'En este equipo hay fichas de otras personas sin sincronizar: cada una debe entrar aquí con su usuario y sincronizarlas.');
+      salida.acciones.push({ tipo: 'apartar', texto: 'Entrar sólo para sincronizar' });
+    }
+    return salida;
+  }
+
   /* ---------------------------------------------------------
      Pintar
      --------------------------------------------------------- */
@@ -399,7 +455,123 @@
     const pagina = paginaActual();
     if (!pagina) return;
     pintarArriba(pagina);
+    const tapada = pintarPantalla(pagina);
+    if (tapada) { if (document.getElementById(ID_ALERTA)) quitarAlerta(); return; }
     pintarAlerta(pagina);
+  }
+
+  /* ---------------------------------------------------------
+     La pantalla completa (inhabilitar)
+     ---------------------------------------------------------
+     Tapa todo y no se cierra. Igual que la alerta, nunca tapa la pantalla de
+     contraseña: mientras esa está abierta se retira, porque sincronizar
+     necesita el equipo abierto. Devuelve true si quedó en pantalla. */
+
+  function pintarPantalla(pagina) {
+    const actual = document.getElementById(ID_PANTALLA);
+    const datos = inhabilitada() && !pantallaApartada && !contrasenaEnPantalla() ? contenidoPantalla(pagina) : null;
+    if (!datos) { if (actual) quitarPantalla(); return false; }
+    const firma = JSON.stringify(datos);
+    if (actual && firma === firmaPantalla) return true;
+    firmaPantalla = firma;
+
+    const conFoco = actual && actual.contains(document.activeElement);
+    const pantalla = actual || elemento('div', 'mudanza-pantalla');
+    if (!actual) {
+      pantalla.id = ID_PANTALLA;
+      pantalla.setAttribute('role', 'alertdialog');
+      pantalla.setAttribute('aria-modal', 'true');
+      pantalla.setAttribute('aria-labelledby', ID_PANTALLA + 'Titulo');
+      pantalla.setAttribute('aria-describedby', ID_PANTALLA + 'Cuerpo');
+      pantalla.addEventListener('keydown', teclaEnPantalla);
+    }
+    llenarPantalla(pantalla, datos);
+    if (!actual) {
+      volverInerteLoDemas(pantalla);
+      document.body.appendChild(pantalla);
+      document.documentElement.classList.add('mudanza-pantalla-abierta');
+    }
+    if (!actual || conFoco || !pantalla.contains(document.activeElement)) {
+      const ir = pantalla.querySelector('[data-accion="ir"]');
+      if (ir) ir.focus();
+    }
+    return true;
+  }
+
+  function llenarPantalla(pantalla, datos) {
+    pantalla.textContent = '';
+    const tarjeta = elemento('div', 'mudanza-pantalla__tarjeta');
+    const marca = elemento('div', 'mudanza-pantalla__marca');
+    marca.appendChild(icono('ph-buildings'));
+    tarjeta.appendChild(marca);
+    const titulo = elemento('h1', 'mudanza-pantalla__titulo', datos.titulo);
+    titulo.id = ID_PANTALLA + 'Titulo';
+    tarjeta.appendChild(titulo);
+
+    const cuerpo = elemento('div', 'mudanza-pantalla__cuerpo');
+    cuerpo.id = ID_PANTALLA + 'Cuerpo';
+    cuerpo.appendChild(elemento('p', 'mudanza-pantalla__texto', datos.antes));
+    const ir = elemento('a', 'mudanza-pantalla__direccion');
+    ir.href = configuracion.nueva + '/';
+    ir.rel = 'noopener';
+    ir.dataset.accion = 'ir';
+    ir.appendChild(elemento('span', 'mudanza-pantalla__url', configuracion.host));
+    const flecha = icono('ph-arrow-right');
+    ir.appendChild(flecha);
+    cuerpo.appendChild(ir);
+    cuerpo.appendChild(elemento('p', 'mudanza-pantalla__texto', datos.despues));
+    datos.pendientes.forEach(function (t) { cuerpo.appendChild(elemento('p', 'mudanza__pendiente mudanza-pantalla__pendiente', t)); });
+    tarjeta.appendChild(cuerpo);
+
+    if (datos.acciones.length) {
+      const acciones = elemento('div', 'mudanza-pantalla__acciones');
+      datos.acciones.forEach(function (accion) {
+        const nodo = elemento('button', 'btn btn--ghost', accion.texto);
+        nodo.type = 'button';
+        nodo.disabled = Boolean(accion.deshabilitado);
+        nodo.dataset.accion = accion.tipo;
+        nodo.addEventListener('click', accion.tipo === 'apartar' ? apartarPantalla : subirAhora);
+        acciones.appendChild(nodo);
+      });
+      tarjeta.appendChild(acciones);
+    }
+    pantalla.appendChild(tarjeta);
+  }
+
+  /* Lo de atrás no se alcanza con el teclado ni con el lector de pantalla. */
+  function volverInerteLoDemas(pantalla) {
+    inertesPorLaPantalla = [];
+    Array.prototype.forEach.call(document.body.children, function (nodo) {
+      if (nodo === pantalla || nodo.id === 'bloqueoSesion' || nodo.hasAttribute('inert')) return;
+      nodo.setAttribute('inert', '');
+      inertesPorLaPantalla.push(nodo);
+    });
+  }
+
+  function quitarPantalla() {
+    const actual = document.getElementById(ID_PANTALLA);
+    if (actual) actual.remove();
+    firmaPantalla = '';
+    inertesPorLaPantalla.forEach(function (nodo) { nodo.removeAttribute('inert'); });
+    inertesPorLaPantalla = [];
+    document.documentElement.classList.remove('mudanza-pantalla-abierta');
+  }
+
+  function apartarPantalla() {
+    pantallaApartada = true;
+    quitarPantalla();
+    pintar();
+  }
+
+  /* No se cierra con Esc; Tab no sale de la pantalla. */
+  function teclaEnPantalla(evento) {
+    if (evento.key !== 'Tab') return;
+    const lista = enfocables(evento.currentTarget);
+    if (!lista.length) return;
+    const primero = lista[0];
+    const ultimo = lista[lista.length - 1];
+    if (evento.shiftKey && document.activeElement === primero) { evento.preventDefault(); ultimo.focus(); }
+    else if (!evento.shiftKey && document.activeElement === ultimo) { evento.preventDefault(); primero.focus(); }
   }
 
   function pintarArriba(pagina) {
@@ -619,6 +791,7 @@
 
   window.MUDANZA = {
     fase: fase,
+    inhabilitada: inhabilitada,
     permiteEntrarAlFormulario: permiteEntrarAlFormulario,
     permiteFichaNueva: permiteFichaNueva,
     alCambiarSincronia: alCambiarSincronia,

@@ -9289,6 +9289,93 @@ select::-ms-expand { display: none; }
   .mudanza__boton { flex: 1 1 100%; }
 }
 
+/* La pantalla completa (mudanza.json «inhabilitar»): tapa todo y no se
+   cierra. La dirección nueva es lo más grande de la pantalla y es el enlace;
+   lo pendiente va en ámbar, y sólo entonces aparece un botón secundario. */
+html.mudanza-pantalla-abierta,
+html.mudanza-pantalla-abierta body { overflow: hidden; }
+.mudanza-pantalla {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: var(--s-6) var(--s-4);
+  background: var(--brand-800);
+  background-image: radial-gradient(120% 80% at 50% 0%, var(--brand-600) 0%, var(--brand-800) 70%);
+}
+.mudanza-pantalla__tarjeta {
+  width: 100%;
+  max-width: 560px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-8) var(--s-6);
+  border-radius: var(--r-shell);
+  background: #fff;
+  box-shadow: var(--sh-3);
+  text-align: center;
+  color: var(--ink-700);
+}
+.mudanza-pantalla__marca {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-600);
+}
+.mudanza-pantalla__marca .mudanza__icono { font-size: 38px; }
+.mudanza-pantalla__titulo {
+  margin: 0;
+  font-size: var(--fs-display);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink-900);
+  text-wrap: balance;
+}
+.mudanza-pantalla__cuerpo { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-4); width: 100%; }
+.mudanza-pantalla__texto { margin: 0; font-size: 17px; line-height: 1.5; text-wrap: pretty; }
+.mudanza-pantalla__direccion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  min-height: 64px;
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--brand-600);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  box-shadow: var(--sh-2);
+  overflow-wrap: anywhere;
+}
+.mudanza-pantalla__direccion:hover { background: var(--brand-700); }
+.mudanza-pantalla__direccion:focus-visible { outline: 4px solid var(--brand-300); outline-offset: 3px; }
+.mudanza-pantalla__direccion .mudanza__icono { flex: none; font-size: 26px; }
+.mudanza-pantalla__pendiente { font-size: var(--fs-body); line-height: 1.5; text-align: left; }
+.mudanza-pantalla__acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); width: 100%; }
+.mudanza-pantalla__acciones .btn { min-height: 44px; }
+.mudanza-pantalla__acciones .btn:disabled { opacity: 0.65; cursor: default; }
+@media (max-width: 640px) {
+  .mudanza-pantalla { padding: var(--s-4) var(--s-3); }
+  .mudanza-pantalla__tarjeta { padding: var(--s-6) var(--s-4); gap: var(--s-3); }
+  .mudanza-pantalla__titulo { font-size: var(--fs-h1); }
+  .mudanza-pantalla__texto { font-size: 16px; }
+  .mudanza-pantalla__direccion { font-size: 19px; min-height: 60px; padding: var(--s-3) var(--s-4); }
+  .mudanza-pantalla__acciones .btn { flex: 1 1 100%; }
+}
+
 /* ---- Enlace a la instalación, bajo la tarjeta de acceso ------------------ */
 .acceso__instalar {
   align-self: center;

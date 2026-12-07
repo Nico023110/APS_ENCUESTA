@@ -347,6 +347,79 @@ async function abrir(opciones) {
   check('sin apertura: abre a la misma hora del corte', p.w.MUDANZA.fase() === 'mudada');
   p.cerrar();
 
+  console.log('\n=== Inhabilitada: la pantalla completa ===');
+  const INHABILITADA = Object.assign({}, ENCENDIDA, { inhabilitar: true });
+  const trasMigrar = CORTE + 2 * 86400000;
+  const pantalla = function (q) { return q.w.document.getElementById('mudanzaPantalla'); };
+  const textoPantalla = function (q) { const n = pantalla(q); return n ? n.textContent.replace(/\s+/g, ' ').trim() : ''; };
+  for (const pagina of ['aplicacion', 'acceso', 'instalar']) {
+    p = await abrir({ pagina: pagina, ahora: trasMigrar, configuracion: INHABILITADA, sincronia: pagina === 'aplicacion' ? { estado: 'listo', pendientes: 0, ajenas: 0, conOtraLlave: false } : null });
+    const n = pantalla(p);
+    check(pagina + ': pantalla completa', n !== null && n.getAttribute('role') === 'alertdialog' && n.getAttribute('aria-modal') === 'true');
+    check(pagina + ': dice que el sistema se migró al servidor institucional', textoPantalla(p).indexOf('El sistema se migró al servidor institucional') !== -1, textoPantalla(p));
+    const ir = n && n.querySelector('[data-accion="ir"]');
+    check(pagina + ': la dirección nueva es el enlace, en grande', ir !== null && ir.href === NUEVA && ir.textContent.indexOf('ebs.saludladera.gov.co') !== -1, ir && ir.href);
+    check(pagina + ': sin nada pendiente no hay cómo pasar', n.querySelectorAll('button').length === 0);
+    check(pagina + ': el foco queda en el enlace', p.w.document.activeElement === ir);
+    check(pagina + ': lo de atrás queda inerte', Array.prototype.every.call(p.w.document.body.children, function (c) {
+      return c === n || c.id === 'bloqueoSesion' || c.hasAttribute('inert');
+    }));
+    check(pagina + ': sin la alerta encima', p.alerta() === null);
+    if (pagina === 'instalar') check('instalar: «No instale esta»', textoPantalla(p).indexOf('No instale esta') !== -1);
+    p.w.MUDANZA.pintar();
+    check(pagina + ': no se va al volver a pintar', pantalla(p) !== null && p.w.document.querySelectorAll('#mudanzaPantalla').length === 1);
+    p.cerrar();
+  }
+
+  p = await abrir({ pagina: 'aplicacion', ahora: trasMigrar, configuracion: INHABILITADA, sincronia: { estado: 'pendiente', pendientes: 2, ajenas: 0, conOtraLlave: false } });
+  check('con 2 pendientes: lo dice en la pantalla', textoPantalla(p).indexOf('Le faltan 2 fichas por sincronizar') !== -1, textoPantalla(p));
+  const sub = pantalla(p).querySelector('[data-accion="subir"]');
+  check('y da «Sincronizar ahora»', sub !== null && sub.textContent === 'Sincronizar ahora');
+  sub.click();
+  check('  el botón llama a sincronizar', p.registro.subidas === 1);
+  p.w.MUDANZA.alCambiarSincronia({ estado: 'listo', pendientes: 0, ajenas: 0, conOtraLlave: false });
+  check('al quedar todo arriba se va el botón y la pantalla sigue', pantalla(p) !== null && pantalla(p).querySelector('button') === null);
+  check('sigue sin dejar empezar fichas', !p.w.MUDANZA.permiteFichaNueva());
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: trasMigrar, configuracion: INHABILITADA, sincronia: { estado: 'listo', pendientes: 0, ajenas: 1, conOtraLlave: false } });
+  const apartar = pantalla(p) && pantalla(p).querySelector('[data-accion="apartar"]');
+  check('fichas de otra persona en el equipo: «Entrar sólo para sincronizar»', apartar !== null);
+  apartar.click();
+  check('  aparta la pantalla en esta carga y devuelve lo de atrás', pantalla(p) === null && !p.w.document.querySelector('[inert]'));
+  check('  queda el bloque de arriba con la dirección', p.w.document.getElementById('mudanza') !== null);
+  p.w.MUDANZA.pintar();
+  check('  y no vuelve a taparse en esta misma carga', pantalla(p) === null);
+  p.cerrar();
+
+  p = await abrir({ pagina: 'acceso', ahora: trasMigrar, configuracion: INHABILITADA, sinSubirAntesDeEntrar: 3 });
+  check('acceso con 3 fichas en el equipo: lo dice', textoPantalla(p).indexOf('3 fichas sin sincronizar') !== -1, textoPantalla(p));
+  const entrar = pantalla(p).querySelector('[data-accion="apartar"]');
+  check('  y deja entrar para sincronizar', entrar !== null && entrar.textContent === 'Entrar para sincronizar');
+  entrar.click();
+  check('  el formulario de acceso queda a la vista', pantalla(p) === null && !p.w.document.querySelector('[inert]'));
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: trasMigrar, configuracion: INHABILITADA, bloqueoAbierto: true });
+  check('no tapa la pantalla de contraseña', pantalla(p) === null);
+  p.w.document.getElementById('bloqueoSesion').hidden = true;
+  await new Promise(function (r) { setTimeout(r, 0); });
+  check('  y sale al cerrarse', pantalla(p) !== null);
+  p.cerrar();
+
+  p = await abrir({ pagina: 'aplicacion', ahora: CORTE - 86400000, configuracion: INHABILITADA });
+  check('antes de la fecha no hay pantalla (sólo la franja)', pantalla(p) === null && p.caja.classList.contains('mudanza--aviso'));
+  p.cerrar();
+  p = await abrir({ pagina: 'aplicacion', ahora: trasMigrar, configuracion: INHABILITADA, url: NUEVA });
+  check('en la dirección nueva nunca', pantalla(p) === null && p.caja === null);
+  p.cerrar();
+  p = await abrir({ pagina: 'aplicacion', ahora: trasMigrar, configuracion: ENCENDIDA });
+  check('sin «inhabilitar» sigue el bloque de antes, sin pantalla', pantalla(p) === null && p.caja !== null);
+  p.cerrar();
+  p = await abrir({ pagina: 'aplicacion', ahora: trasMigrar, configuracion: INHABILITADA, red: 'caida', guardada: INHABILITADA });
+  check('sin señal, con lo guardado: pantalla igual', pantalla(p) !== null);
+  p.cerrar();
+
   console.log('\n=== El archivo del repositorio ===');
   const archivo = JSON.parse(fs.readFileSync(path.join(RAIZ, 'mudanza.json'), 'utf8'));
   check('mudanza.json es JSON válido con los campos', ['mostrar', 'nuevaDireccion', 'corte', 'apertura', 'mensaje'].every(function (k) { return k in archivo; }));
