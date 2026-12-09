@@ -7989,11 +7989,74 @@ html.nivel-administrador #sincronia { display: none; }
   .opcion-periodo:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1px var(--brand-300); background: var(--brand-50); }
 }
 
-.productividad__filtros { --ancho: 4; }
-/* A lo ancho, el período y cómo contarlo en una fila (desde, hasta, contar
-   por, agrupar por) y los filtros en la siguiente. */
-@container campos (min-width: 821px) {
-  .productividad__filtros .field:is([data-campo="desde"], [data-campo="hasta"], [data-campo="fecha"], [data-campo="agrupar"]) { --ancho: 3; }
+/* ---- Panel de filtros ---------------------------------------------------
+   Una sola rejilla de cuatro columnas iguales, que el pie también usa:
+     Desde · Hasta · Contar por · Agrupar por
+     EBS   · Comuna · Persona   · [Generar reporte]
+     criterio (tres columnas)   · [Descargar para Excel]
+   Cada borde cae en la misma línea de una fila a otra, y todos los
+   controles —fechas, listas y botones— miden lo mismo de alto. */
+.productividad__mando {
+  container: mando / inline-size;
+  display: grid;
+  gap: var(--s-5);
+  margin-bottom: var(--s-4);
+  padding: var(--s-5) var(--s-6) var(--s-6);
+  background: #fff;
+  border-radius: var(--r-shell);
+  box-shadow: var(--sh-hair), var(--sh-1);
+}
+.productividad__mando-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
+.productividad__mando .productividad__rapidos { margin-bottom: 0; }
+/* «Mi productividad / Mi EBS» y el período: dos grupos, separados por un pelo. */
+.productividad__ambito:not([hidden]) + .productividad__rapidos { padding-left: var(--s-5); box-shadow: inset 1px 0 0 var(--ink-150); }
+
+.productividad__filtros,
+.productividad__mando-pie {
+  --columnas: 4;
+  display: grid;
+  grid-template-columns: repeat(var(--columnas), minmax(0, 1fr));
+  column-gap: var(--s-4);
+}
+.productividad__filtros { row-gap: var(--s-4); align-items: end; }
+.productividad__filtros > .field { gap: 6px; height: auto; min-width: 0; }
+.productividad__filtros > .field > label { margin: 0; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.productividad__filtros > [hidden] { display: none; }
+
+.productividad__filtros .field :is(input, select),
+.productividad__accion .btn { box-sizing: border-box; height: 42px; }
+.productividad__filtros .field input { padding-top: 0; padding-bottom: 0; }
+
+/* Los botones, en la última columna y a todo su ancho. */
+.productividad__accion { grid-column: -2 / -1; display: flex; min-width: 0; }
+.productividad__accion .btn { width: 100%; padding-inline: var(--s-3); white-space: nowrap; }
+.productividad__accion .btn[hidden] { display: none; }
+
+.productividad__mando-pie {
+  align-items: center;
+  row-gap: var(--s-3);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--ink-100);
+}
+.productividad__criterio { grid-column: 1 / -2; display: flex; align-items: flex-start; gap: var(--s-2); min-width: 0; max-width: 78ch; }
+.productividad__criterio i { flex: none; margin-top: 2px; font-size: 16px; color: var(--ink-400); }
+.productividad__criterio .field-hint { margin: 0; }
+
+/* Ancho: sin el filtro de persona (personal asistencial), la comuna toma su
+   columna y «Generar reporte» sigue en la última. */
+@container mando (min-width: 801px) {
+  .productividad__filtros:has(> [data-campo="persona"][hidden]) > [data-campo="comuna"] { grid-column: span 2; }
+}
+/* Mediano: de a dos, con la persona y «Generar reporte» lado a lado. */
+@container mando (max-width: 800px) {
+  .productividad__filtros,
+  .productividad__mando-pie { --columnas: 2; }
+}
+/* Celular: las fechas lado a lado; lo demás, a lo ancho. */
+@container mando (max-width: 440px) {
+  .productividad__filtros > .field:not([data-campo="desde"], [data-campo="hasta"]),
+  .productividad__accion,
+  .productividad__criterio { grid-column: 1 / -1; }
 }
 
 /* Filtros con búsqueda (crearCombo en productividad.js): el campo de texto
@@ -8076,36 +8139,212 @@ html.nivel-administrador #sincronia { display: none; }
 /* Por territorio: el buscador (en la tabla) y «Tabla» / «Gráfico», juntos. */
 .productividad__acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-3); flex: 1 1 auto; }
 @media (max-width: 720px) { .productividad__acciones { flex-basis: 100%; justify-content: flex-start; } }
-.productividad__cuantos { margin-left: var(--s-3); font-size: var(--fs-small); font-weight: 500; color: var(--ink-500); }
-.productividad__territorios { padding-top: var(--s-2); }
+.productividad__cuantos {
+  display: inline-block;
+  margin-left: var(--s-3);
+  padding: 2px 10px;
+  border-radius: var(--r-chip);
+  background: var(--ink-50);
+  box-shadow: inset 0 0 0 1px var(--ink-150);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-600);
+  vertical-align: 3px;
+}
+.productividad__territorios { padding-top: var(--s-1); }
 .productividad__mas { margin-top: var(--s-3); margin-left: calc(-1 * var(--s-4)); }
 .productividad__cuenta:empty { display: none; }
 .productividad__tabla tr[hidden] { display: none; }
 .productividad__sin-coincidencias td { padding: var(--s-4); text-align: center; color: var(--ink-500); }
-@container campos (max-width: 620px) { .productividad__filtros { --ancho: 6; } }
-@container campos (max-width: 380px) { .productividad__filtros { --ancho: 12; } }
 
-/* Mientras se vuelve a pedir, lo anterior queda a la vista, atenuado. */
-.productividad__resultado { transition: opacity var(--dur-hover) var(--ease-out); }
+/* ---- Resultados: paneles sobre el lienzo, como el tablero de población --
+   Resumen, gráfico y agrupamiento, cada uno en su panel. Mientras se
+   vuelve a pedir, lo anterior queda a la vista, atenuado. */
+.productividad__resultado {
+  container: productividad / inline-size;
+  display: grid;
+  gap: var(--s-4);
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.productividad__resultado[hidden] { display: none; }
 .productividad__resultado.is-actualizando { opacity: 0.5; }
+#productividadError { margin: 0 0 var(--s-4); }
 
-.productividad__alcance { margin: 0 0 var(--s-4); font-size: var(--fs-small); font-weight: 600; color: var(--ink-500); }
-/* Ocho cifras: dos filas de cuatro (de dos en el celular), sin huecos. */
-.productividad__resultado .reporte__cifras { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 680px) { .productividad__resultado .reporte__cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.productividad__notas { margin-top: 0; }
-.reporte__cifra.is-cero .reporte__cifra-valor { color: var(--ink-400); }
+.productividad__panel {
+  min-width: 0;
+  padding: var(--s-5) var(--s-6) var(--s-6);
+  background: #fff;
+  border-radius: var(--r-shell);
+  box-shadow: var(--sh-hair), var(--sh-1);
+}
+.productividad__panel-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-5);
+  margin-bottom: var(--s-5);
+}
+.productividad__panel-titulo,
+.productividad__panel .reporte__subtitulo {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--ink-900);
+}
+.productividad__panel .productividad__cabecera-tabla { margin-bottom: var(--s-5); }
 
-.productividad__bloque { margin-top: var(--s-5); }
+/* El período y los filtros del reporte, junto al título del resumen. */
+.productividad__alcance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--ink-600);
+}
+.productividad__alcance i { flex: none; font-size: 16px; color: var(--brand-600); }
+
+/* -- Resumen: fichas › viviendas › hogares › familias › personas.
+   Cinco columnas iguales y cuatro filas compartidas (subgrid): los iconos,
+   las cifras, los nombres y los detalles de los cinco quedan en la misma
+   línea aunque un detalle ocupe dos renglones. Todas las cifras del mismo
+   tamaño: la fila se lee como una sola cadena. */
+.productividad__cadena {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(4, auto);
+}
+@supports (grid-template-rows: subgrid) {
+  .productividad__cadena .cadena__nivel {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    justify-items: start;
+    align-content: start;
+  }
+}
+.productividad__cadena .cadena__nivel { padding: 0 var(--s-5); }
+.productividad__cadena .cadena__nivel:first-child { padding-left: 0; }
+.productividad__cadena .cadena__nivel:last-child { padding-right: 0; }
+.productividad__cadena .cadena__icono { margin-bottom: var(--s-4); }
+.productividad__cadena .cadena__valor { font-size: 38px; font-variant-numeric: proportional-nums; }
+.productividad__cadena .cadena__etiqueta { margin-top: var(--s-2); }
+.productividad__cadena .cadena__nivel--cero .cadena__valor { color: var(--ink-400); }
+/* Las fichas son el origen: su icono, lleno. */
+.productividad__eslabon-fichas .cadena__icono { background: var(--brand-600); color: #fff; box-shadow: none; }
+.productividad__eslabon-fichas.cadena__nivel--cero .cadena__icono { background: var(--ink-100); color: var(--ink-500); }
+
+/* -- Segunda franja del resumen: ritmo y pendientes, en las mismas cinco
+   columnas y con el mismo margen interior que la cadena, así cada texto
+   arranca bajo el de arriba. Lo pendiente lleva el ámbar en el icono y en la
+   cifra, y siempre su texto; en cero se apaga. */
+.productividad__indicadores {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: var(--s-6) 0 0;
+  padding: var(--s-5) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--ink-100);
+}
+.productividad__indicador {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "icono valor" "etiqueta etiqueta" "nota nota";
+  column-gap: var(--s-2);
+  align-items: center;
+  align-content: start;
+  min-width: 0;
+  padding: 0 var(--s-5);
+}
+.productividad__indicador:first-child { padding-left: 0; }
+.productividad__indicador:last-child { padding-right: 0; }
+.productividad__indicador i {
+  grid-area: icono;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-control);
+  background: var(--ink-50);
+  box-shadow: inset 0 0 0 1px var(--ink-150);
+  color: var(--ink-600);
+  font-size: 15px;
+}
+.productividad__resumen .productividad__indicador-valor {
+  grid-area: valor;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
+.productividad__indicador-etiqueta { grid-area: etiqueta; margin-top: var(--s-2); font-size: var(--fs-small); line-height: 1.4; color: var(--ink-600); }
+.productividad__indicador-nota { grid-area: nota; margin-top: 2px; font-size: var(--fs-micro); font-weight: 600; color: var(--warn-700); }
+.productividad__indicador.is-pendiente i { background: var(--warn-50); box-shadow: inset 0 0 0 1px var(--warn-100); color: var(--warn-700); }
+.productividad__resumen .productividad__indicador.is-pendiente .productividad__indicador-valor { color: var(--warn-700); }
+.productividad__resumen .productividad__indicador.is-cero .productividad__indicador-valor { color: var(--ink-400); }
+.productividad__indicador.is-cero i { color: var(--ink-400); }
+
+/* Angosto: menos aire entre eslabones y cifras algo menores. */
+@container productividad (max-width: 860px) {
+  .productividad__cadena .cadena__nivel { padding: 0 var(--s-3); }
+  .productividad__cadena .cadena__nivel:first-child { padding-left: 0; }
+  .productividad__cadena .cadena__nivel:last-child { padding-right: 0; }
+  .productividad__cadena .cadena__valor { font-size: 32px; }
+  .productividad__indicador { padding: 0 var(--s-3); }
+  .productividad__indicador:first-child { padding-left: 0; }
+  .productividad__indicador:last-child { padding-right: 0; }
+}
+/* Celular: las fichas a lo ancho y los otros cuatro de a dos, sin pelos ni
+   conectores (como en el tablero). */
+@container productividad (max-width: 600px) {
+  /* Sin hueco entre filas: la subrejilla lo heredaría entre icono, cifra y
+     nombre. La separación entre pares va como relleno abajo. */
+  .productividad__cadena { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-4); row-gap: 0; }
+  .productividad__cadena .cadena__nivel,
+  .productividad__cadena .cadena__nivel:first-child,
+  .productividad__cadena .cadena__nivel:last-child { padding: 0 0 var(--s-5); }
+  .productividad__cadena .cadena__nivel:nth-child(n+4) { padding-bottom: 0; }
+  .productividad__eslabon-fichas { grid-column: 1 / -1; }
+  .productividad__cadena .cadena__nivel::before,
+  .productividad__cadena .cadena__conector { display: none; }
+  .productividad__cadena .cadena__icono { margin-bottom: var(--s-3); }
+  .productividad__cadena .cadena__valor { font-size: 30px; }
+  .productividad__indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-4); row-gap: var(--s-5); }
+  .productividad__indicador,
+  .productividad__indicador:first-child,
+  .productividad__indicador:last-child { padding: 0; }
+}
+
 .productividad__vacio { margin: 0; padding: var(--s-4); border-radius: var(--r-core); background: var(--ink-50); color: var(--ink-500); font-size: var(--fs-small); }
 /* Sin fichas por la fecha de la visita: el aviso y, al lado, «Contar por
    fecha de registro». */
 div.productividad__vacio { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
 div.productividad__vacio p { margin: 0; max-width: 60ch; }
 
+/* -- Fichas por día. Dibujado al ancho real del panel: el texto del eje mide
+   11 px en cualquier pantalla. Una serie, así que sin leyenda de colores;
+   la única leyenda es la de la línea punteada del promedio. */
+.productividad__leyenda {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--ink-600);
+}
+.productividad__leyenda strong { font-weight: 700; color: var(--ink-900); font-variant-numeric: tabular-nums; }
+.productividad__leyenda-linea { flex: none; width: 20px; height: 0; border-top: 2px dashed var(--ink-500); }
+
 .productividad__grafico { position: relative; }
 .productividad__grafico svg { display: block; width: 100%; height: auto; overflow: visible; }
-.productividad__barra { fill: var(--brand-600); }
+.productividad__barra { fill: var(--brand-600); transition: fill var(--dur-hover) var(--ease-out); }
+.productividad__cero { fill: var(--ink-150); }
 .productividad__zona { fill: transparent; }
 .productividad__columna { outline: none; cursor: default; }
 .productividad__columna.is-activa .productividad__barra,
@@ -8113,7 +8352,46 @@ div.productividad__vacio p { margin: 0; max-width: 60ch; }
 .productividad__columna:focus-visible .productividad__zona { fill: var(--brand-ring); }
 .productividad__guia { stroke: var(--ink-100); stroke-width: 1; }
 .productividad__base { stroke: var(--ink-200); stroke-width: 1; }
-.productividad__eje { fill: var(--ink-400); font-size: 11px; font-variant-numeric: tabular-nums; }
+.productividad__promedio { stroke: var(--ink-500); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
+.productividad__eje { fill: var(--ink-500); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* Con un halo blanco: se lee aunque caiga sobre la línea del promedio. */
+.productividad__cifra {
+  fill: var(--ink-700);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.productividad__columna.is-activa .productividad__cifra { fill: var(--brand-800); }
+
+/* Las columnas crecen desde la base cuando llegan datos (no al alternar ni
+   al cambiar de ancho), como las barras por territorio; la cifra aparece
+   cuando su columna ya está arriba. */
+.productividad__grafico--crece .productividad__barra {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: columnaCrece 0.6s var(--ease-out) backwards;
+  animation-delay: calc(140ms + var(--i, 0) * 18ms);
+}
+.productividad__grafico--crece .productividad__cifra {
+  animation: cifraAparece 0.28s var(--ease-out) backwards;
+  animation-delay: calc(480ms + var(--i, 0) * 18ms);
+}
+@keyframes columnaCrece { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes cifraAparece { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .productividad__grafico--crece .productividad__barra,
+  .productividad__grafico--crece .productividad__cifra { animation: none; }
+}
+
+@media (max-width: 680px) {
+  .productividad__mando,
+  .productividad__panel { padding: var(--s-5) var(--s-4) var(--s-5); }
+}
 
 .productividad__tooltip {
   position: absolute;
