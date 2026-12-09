@@ -214,9 +214,11 @@
       <!-- Columna derecha en computador, junto a la población por EAPB: lo
            que se hace con las fichas (atención e historial), uno bajo el otro. -->
       <div class="bento__lateral">
-      <!-- Lo que pide atención, por ficha. Las dos filas que el historial
-           sabe filtrar llevan allí; la situación inminente no tiene filtro
-           propio y por eso no es un botón. -->
+      <!-- Lo que pide atención. Las dos filas que el historial sabe filtrar
+           (integrantes por completar y plan pendiente) llevan allí; la
+           situación inminente no tiene filtro propio y por eso no es un
+           botón. Los integrantes se cuentan por persona; su descripción dice
+           en cuántas fichas están, que son las que abre el historial. -->
       <section class="panel-inicio atencion entra" style="--orden: 5" aria-labelledby="atencionTitulo">
         <header class="panel-inicio__cabecera">
           <h3 class="panel-inicio__titulo" id="atencionTitulo">Fichas que requieren atención</h3>
@@ -233,14 +235,17 @@
             </div>
           </li>
           <li>
-            <div class="atencion__fila" id="atencionHacinamiento">
-              <span class="atencion__icono" aria-hidden="true"><i class="ph ph-bed"></i></span>
+            <button type="button" class="atencion__fila" id="atencionIntegrantes"
+                    data-filtro-historial="filtroIntegrantes" data-valor="pendientes"
+                    title="Ver en el historial las fichas con integrantes por completar">
+              <span class="atencion__icono" aria-hidden="true"><i class="ph ph-user-plus"></i></span>
               <span class="atencion__texto">
-                <span class="atencion__titulo">Hacinamiento</span>
-                <span class="atencion__desc">Más de 2 personas por cuarto</span>
+                <span class="atencion__titulo">Integrantes por completar</span>
+                <span class="atencion__desc" id="atencionIntegrantesDesc">Declarados y sin caracterizar</span>
               </span>
               <span class="atencion__cifra"><span class="atencion__punto" aria-hidden="true"></span><span class="atencion__valor">0</span></span>
-            </div>
+              <span class="atencion__flecha" aria-hidden="true"><i class="ph ph-arrow-right"></i></span>
+            </button>
           </li>
           <li>
             <button type="button" class="atencion__fila" id="atencionPlan"

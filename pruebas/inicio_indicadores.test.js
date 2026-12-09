@@ -48,12 +48,13 @@ const LOCAL_COMPLETA = {
   planCuidado: { pendiente: true, accionesRegistradas: 0, alertasSinConducta: 1 }
 };
 
-/* Ficha del dispositivo que declara tres hogares y sólo caracterizó uno. */
+/* Ficha del dispositivo que declara tres hogares y sólo caracterizó uno; su
+   familia declara 5 integrantes y tiene 2: faltan 3 (RN-051). */
 const LOCAL_INCOMPLETA = {
   id: 'loc-2', codigoFicha: 'LOC-2', sincronizada: false, fechaRegistro: hace(1),
   fechaDiligenciamiento: HOY, territorio: 'T53', microterritorio: 'MT03',
   hogaresEnVivienda: 3, hacinamiento: 'no', situacionInminente: ['no_aplica'],
-  familias: [{ hogarNumero: 1, integrantes: integrantes(2) }],
+  familias: [{ hogarNumero: 1, numeroIntegrantes: 5, integrantes: integrantes(2) }],
   planCuidado: { pendiente: false, accionesRegistradas: 2, alertasSinConducta: 0 }
 };
 
@@ -78,8 +79,9 @@ const FILAS_SERVIDOR = [
     situacionInminente: ['psicologica'],
     composicion: { hogaresDeclarados: 2, hogares: 2, familias: 2, personas: 5 }
   }),
+  /* La fila de la base trae la cuenta hecha: le faltan 2 integrantes. */
   filaServidor('SRV-OTRA', {
-    nuv: 'NUV0008', idHogar: 'T49MT02H0001', territorio: 'T49',
+    nuv: 'NUV0008', idHogar: 'T49MT02H0001', territorio: 'T49', integrantesPendientes: 2,
     composicion: { hogaresDeclarados: '1', hogares: '1', familias: '1', personas: '3' }
   })
 ];
@@ -132,7 +134,9 @@ function montar(locales, filas) {
   check('4 viviendas: NUV0007 visitada dos veces cuenta una', ind.viviendas === 4, ind.viviendas);
 
   check('Atención por ficha: 1 situación inminente', ind.situacionesInminentes === 1, ind.situacionesInminentes);
-  check('  1 con hacinamiento', ind.conHacinamiento === 1, ind.conHacinamiento);
+  check('  5 integrantes por completar (3 del dispositivo y 2 de la base), en 2 fichas',
+    ind.integrantesPendientes === 5 && ind.fichasConIntegrantesPendientes === 2,
+    ind.integrantesPendientes + ' en ' + ind.fichasConIntegrantesPendientes);
   check('  1 plan de cuidado pendiente', ind.planPendiente === 1, ind.planPendiente);
 
   console.log('\n=== 2. Lo que se pinta ===');
@@ -146,6 +150,12 @@ function montar(locales, filas) {
   check('Situación inminente en alerta', $('#atencionInminente').classList.contains('atencion__fila--alerta'));
   check('Plan pendiente en aviso', $('#atencionPlan').classList.contains('atencion__fila--aviso'));
   check('  con su cifra', $('#atencionPlan .atencion__valor').textContent === '1');
+  check('Integrantes por completar en aviso, con las personas y las fichas',
+    $('#atencionIntegrantes').classList.contains('atencion__fila--aviso') &&
+    $('#atencionIntegrantes .atencion__valor').textContent === '5' &&
+    $('#atencionIntegrantesDesc').textContent === 'En 2 fichas · desde Historial',
+    $('#atencionIntegrantes .atencion__valor').textContent + ' · ' + $('#atencionIntegrantesDesc').textContent);
+  check('El hacinamiento ya no está en Inicio', !$('#atencionHacinamiento') && !/Hacinamiento/.test($('.atencion__lista').textContent));
 
   console.log('\n=== 3. Atención → historial filtrado ===');
   app.doc.getElementById('filtroTexto').value = 'algo';
@@ -157,8 +167,13 @@ function montar(locales, filas) {
     app.doc.getElementById('filtroIntegrantes').value === '' && app.doc.getElementById('filtroTexto').value === '');
   const filasHistorial = app.doc.querySelectorAll('#historialTableBody tr.historial-ficha');
   check('  muestra exactamente la ficha que contaba la fila', filasHistorial.length === 1, filasHistorial.length);
-  check('El hacinamiento es una cifra, no un botón (el historial ya no lo filtra)',
-    $('#atencionHacinamiento').tagName !== 'BUTTON');
+  app.doc.getElementById('filtroPlanCuidado').value = 'pendiente';
+  $('#atencionIntegrantes').click();
+  check('Integrantes por completar abre el historial con «Faltan integrantes» y limpia los demás',
+    app.doc.getElementById('filtroIntegrantes').value === 'pendientes' &&
+    app.doc.getElementById('filtroPlanCuidado').value === '');
+  const filasIntegrantes = app.doc.querySelectorAll('#historialTableBody tr.historial-ficha');
+  check('  muestra las 2 fichas que dice su descripción', filasIntegrantes.length === 2, filasIntegrantes.length);
 
   /* Filtro «Integrantes»: las fichas con integrantes por caracterizar y las completas suman todas. */
   const filtroInt = app.doc.getElementById('filtroIntegrantes');
@@ -177,6 +192,8 @@ function montar(locales, filas) {
   const $v = (s) => vacia.doc.querySelector(s);
   check('Las filas de atención en cero, sin estado',
     !vacia.doc.querySelector('.atencion__fila--alerta, .atencion__fila--aviso'));
+  check('  y los integrantes dicen qué cuentan', $v('#atencionIntegrantesDesc').textContent === 'Declarados y sin caracterizar' &&
+    $v('#atencionIntegrantes .atencion__valor').textContent === '0');
 
   console.log('\n=== 5. Miles con punto ===');
   const grande = montar([], Array.from({ length: 1284 }, (_, i) => filaServidor('SRV-G' + i, {

@@ -1972,11 +1972,23 @@ function calcularIndicadores(encuestas) {
   });
 
   /* Lo que pide atención se cuenta por ficha, no por vivienda: así la cifra
-     es la misma que deja el filtro del historial al que lleva. */
+     es la misma que deja el filtro del historial al que lleva. Los
+     integrantes por completar (RN-051) se cuentan por persona, y aparte en
+     cuántas fichas están: ésas son las que abre el historial. */
+  let integrantesPendientes = 0;
+  let fichasConIntegrantesPendientes = 0;
+  encuestas.forEach(function (e) {
+    const faltan = integrantesPendientesDe(e);
+    if (faltan > 0) {
+      integrantesPendientes += faltan;
+      fichasConIntegrantesPendientes++;
+    }
+  });
   return {
     totalEncuestas: encuestas.length,
     viviendas: ultimaVisita.size,
-    conHacinamiento: encuestas.filter(function (e) { return e.hacinamiento === 'si'; }).length,
+    integrantesPendientes: integrantesPendientes,
+    fichasConIntegrantesPendientes: fichasConIntegrantesPendientes,
     situacionesInminentes: encuestas.filter(function (e) {
       return requiereAtencionPrioritaria(e.situacionInminente);
     }).length,
@@ -2048,7 +2060,7 @@ function animarCifra(elemento, destino, retardo) {
 function renderizarAtencion(indicadores) {
   [
     { id: 'atencionInminente', valor: indicadores.situacionesInminentes, estado: 'alerta' },
-    { id: 'atencionHacinamiento', valor: indicadores.conHacinamiento, estado: 'alerta' },
+    { id: 'atencionIntegrantes', valor: indicadores.integrantesPendientes, estado: 'aviso' },
     { id: 'atencionPlan', valor: indicadores.planPendiente, estado: 'aviso' }
   ].forEach(function (fila, i) {
     const caja = document.getElementById(fila.id);
@@ -2059,6 +2071,15 @@ function renderizarAtencion(indicadores) {
     const cifra = caja.querySelector('.atencion__valor');
     if (cifra) animarCifra(cifra, fila.valor, 220 + i * 55);
   });
+
+  /* La cifra son personas; la descripción, las fichas que abre el historial. */
+  const fichas = indicadores.fichasConIntegrantesPendientes;
+  const descIntegrantes = document.getElementById('atencionIntegrantesDesc');
+  if (descIntegrantes) {
+    descIntegrantes.textContent = fichas > 0
+      ? 'En ' + formatearCantidad(fichas) + (fichas === 1 ? ' ficha' : ' fichas') + ' · desde Historial'
+      : 'Declarados y sin caracterizar';
+  }
 }
 
 function renderizarIndicadores(encuestas) {
