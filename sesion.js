@@ -568,6 +568,7 @@
      equipo propio, el ítem 10 queda abierto para indicar el EBS de la visita,
      con la lista de los registrados (app.js); el servidor exige que exista. */
   function equiposDeLaCabecera() {
+    if (apoyaCualquierEbs()) return ' · Apoya a cualquier EBS';
     const apoyo = (Array.isArray(usuario.equiposApoyoCodigos) ? usuario.equiposApoyoCodigos : [])
       .filter(function (c) { return c !== usuario.equipoCodigo; });
     /* Con equipo propio, todos sus EBS (el principal primero); sin él,
@@ -578,6 +579,27 @@
 
   function eligeEquipoDeLaFicha() {
     return !usuario.equipoCodigo && usuario.nivel === 'coordinacion';
+  }
+
+  /* Enfoque diferencial sin saber de antemano a qué EBS apoyará: elige en el
+     ítem 10, de una lista, cualquiera de los registrados (el servidor exige
+     que exista). La coordinación sigue con su campo de siempre. */
+  function apoyaCualquierEbs() {
+    return !!usuario && usuario.apoyaCualquierEbs === true && usuario.nivel !== 'coordinacion' &&
+      usuario.nivel !== 'administrador';
+  }
+
+  /* Los EBS registrados (catálogo dinámico) y, por si aún no ha llegado, los
+     que ya conoce la sesión: aquellos en que registró fichas. */
+  function equiposParaCualquiera() {
+    const registrados = typeof CAT_EQUIPOS_EBS !== 'undefined' && Array.isArray(CAT_EQUIPOS_EBS) ? CAT_EQUIPOS_EBS : [];
+    const conocidos = Array.isArray(usuario.equiposApoyoCodigos) ? usuario.equiposApoyoCodigos : [];
+    const todos = [];
+    registrados.concat(conocidos).forEach(function (c) {
+      const codigo = String(c || '').toUpperCase();
+      if (codigo && todos.indexOf(codigo) === -1) todos.push(codigo);
+    });
+    return todos.sort();
   }
 
   /* Quien trabaja en varios EBS (su principal y otros, o sólo los que apoya,
@@ -659,10 +681,42 @@
     fijarCampo(formulario, 'equipoSaludId', codigo);
   }
 
+  /* Con la lista de todos los EBS; si todavía no hay catálogo (primera vez sin
+     señal), el campo queda abierto para escribirlo, como el de la
+     coordinación, y pasa a lista en cuanto llega (refrescarEquipos). */
+  function abrirEquiposParaCualquiera(formulario) {
+    const todos = equiposParaCualquiera();
+    if (todos.length === 0) {
+      abrirCampoDeEquipo(formulario);
+      return;
+    }
+    const actual = formulario.querySelector('[name="equipoSaludId"]');
+    const previo = actual && actual.tagName === 'INPUT' && !actual.readOnly ? String(actual.value || '').trim().toUpperCase() : '';
+    /* A media corrección, el EBS de la ficha se conserva aunque ya no esté
+       entre los registrados. */
+    const enUso = actual && actual.tagName === 'SELECT' ? String(actual.value || '').toUpperCase() : '';
+    if (enUso && todos.indexOf(enUso) === -1) todos.push(enUso);
+    abrirListaDeEquipo(formulario, todos);
+    const control = formulario.querySelector('[name="equipoSaludId"]');
+    if (previo && control && !control.value && todos.indexOf(previo) !== -1) {
+      control.value = previo;
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  /* app.js lo llama cuando llega el catálogo de EBS registrados. */
+  function refrescarEquipos() {
+    if (!apoyaCualquierEbs()) return;
+    const formulario = document.getElementById('encuestaForm');
+    if (formulario && formulario.querySelector('[name="equipoSaludId"]')) abrirEquiposParaCualquiera(formulario);
+  }
+
   function aplicarEnFormulario(formulario) {
     if (!formulario || !usuario || usuario.nivel === 'administrador') return;
     const apoyo = equiposQueApoya();
+    const cualquiera = apoyaCualquierEbs();
     if (eligeEquipoDeLaFicha()) abrirCampoDeEquipo(formulario);
+    else if (cualquiera) abrirEquiposParaCualquiera(formulario);
     else if (apoyo.length > 1) abrirListaDeEquipo(formulario, apoyo);
     else fijarEquipo(formulario, apoyo[0] || usuario.equipoCodigo || '');
     fijarCampo(formulario, 'responsableTipoId', usuario.tipoId || 'CC');
@@ -676,6 +730,9 @@
       (nota.querySelector('span') || nota).textContent = eligeEquipoDeLaFicha()
         ? 'Responsable tomado de su sesión: ' + usuario.nombre + '. Como lidera una zona, indique en el ítem 10 ' +
           'el EBS de esta visita.'
+        : cualquiera
+          ? 'Responsable tomado de su sesión: ' + usuario.nombre + '. Apoya a cualquier EBS: elija en el ítem 10 ' +
+            'el EBS al que apoya en esta visita.'
         : apoyo.length > 1
           ? 'Responsable tomado de su sesión: ' + usuario.nombre + '. Elija en el ítem 10 el EBS de esta ' +
             'visita: ' + apoyo.join(', ') + '.'
@@ -711,6 +768,7 @@
     usuario: function () { return usuario; },
     puede: puede,
     aplicarEnFormulario: aplicarEnFormulario,
+    refrescarEquipos: refrescarEquipos,
     cerrar: cerrarSesion,
     bloquear: bloquear,
     tomarListadoAnticipado: tomarListadoAnticipado

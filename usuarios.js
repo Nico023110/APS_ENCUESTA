@@ -155,7 +155,8 @@
       if (estado === 'inactivo' && u.activo) return false;
       if (estado === 'clave' && estadoDe(u) !== 'clave') return false;
       if (!texto) return true;
-      return [u.nombre, u.documento, u.equipo, (u.apoyo || []).join(' '), u.rolEtiqueta, u.cargo, u.correo].some(function (v) {
+      return [u.nombre, u.documento, u.equipo, (u.apoyo || []).join(' '), u.apoyaCualquierEbs ? 'cualquier EBS' : '',
+        u.rolEtiqueta, u.cargo, u.correo].some(function (v) {
         return String(v || '').toLowerCase().indexOf(texto) !== -1;
       });
     });
@@ -291,6 +292,10 @@
   /* Los EBS de la persona: el principal y los demás en que trabaja; quien no
      pertenece a ninguno (enfoque diferencial) aparece como «Apoya a». */
   function celdaDeEquipo(u) {
+    if (u.apoyaCualquierEbs) {
+      return '<span class="usuarios__equipos"><span class="usuarios__apoya">Apoya a</span>' +
+        '<span class="usuarios__ebs usuarios__ebs--cualquiera">cualquier EBS</span></span>';
+    }
     const otros = (u.apoyo || []).filter(function (c) { return c !== u.equipo; });
     if (!u.equipo && otros.length === 0) return '';
     const chip = function (codigo, principal) {
@@ -330,7 +335,32 @@
     return $('usuarioEbsSoloApoya').checked;
   }
 
+  /* Enfoque diferencial sin saber a cuáles EBS apoyará: no se elige ninguno;
+     en cada ficha indica el de la visita entre todos los registrados. */
+  function apoyaCualquiera() {
+    return $('usuarioEbsCualquiera').checked && !$('usuarioEbsCualquieraCampo').hidden;
+  }
+
+  const AYUDA_EBS = 'Agregue todos los EBS en que trabaja. El principal es su equipo de base; con más de uno, en cada ' +
+    'ficha elige en el ítem 10 el EBS de la visita y ve las fichas de todos.';
+  const AYUDA_CUALQUIERA = 'No hace falta elegir EBS. En cada ficha elige en el ítem 10, entre todos los registrados, ' +
+    'el EBS al que apoya en esa visita, y la ficha cuenta para ese EBS en los reportes. Ve las fichas de los EBS en ' +
+    'que ya registró alguna.';
+
   function pintarEbs() {
+    const cualquiera = apoyaCualquiera();
+    /* Con «cualquier EBS» no hay lista que armar: se ocultan los EBS y la
+       casilla de «sólo los apoya», que no aplican. */
+    $('usuarioEbsLista').closest('.usuarios-ebs').classList.toggle('is-cualquiera', cualquiera);
+    $('usuarioEbsAyuda').textContent = cualquiera ? AYUDA_CUALQUIERA : AYUDA_EBS;
+    if (cualquiera) {
+      $('usuarioEbsLista').hidden = true;
+      $('usuarioEbsAgregar').closest('.usuarios-ebs__agregar').hidden = true;
+      $('usuarioEbsSoloApoyaCampo').hidden = true;
+      $('usuarioEbsTitulo').textContent = 'EBS que apoya';
+      return;
+    }
+    $('usuarioEbsAgregar').closest('.usuarios-ebs__agregar').hidden = false;
     const lista = $('usuarioEbsLista');
     const sinPrincipal = soloApoya();
     /* Un código nuevo tiene que quedar de principal: mientras haya uno, no se
@@ -457,6 +487,11 @@
       if (soloApoya()) ebsElegidos = ebsElegidos.filter(esRegistrado);
       pintarEbs();
     });
+    $('usuarioEbsCualquiera').addEventListener('change', function () {
+      marcarError(null, '');
+      mostrarCodigoNuevo(false);
+      pintarEbs();
+    });
   }
 
   function cargarEbsDe(u) {
@@ -468,14 +503,17 @@
       if (ebsElegidos.indexOf(codigo) === -1) ebsElegidos.push(codigo);
     });
     $('usuarioEbsSoloApoya').checked = !!(u && !u.equipo && apoyo.length > 0);
+    $('usuarioEbsCualquiera').checked = !!(u && u.apoyaCualquierEbs);
     mostrarCodigoNuevo(false);
     pintarEbs();
   }
 
-  /* Lo que se envía: { equipo, apoyo } como siempre los ha recibido la API. */
+  /* Lo que se envía: { equipo, apoyo } como siempre los ha recibido la API,
+     y si apoya a cualquier EBS (entonces sin ninguno fijo). */
   function ebsParaEnviar() {
-    if (soloApoya()) return { equipo: null, apoyo: ebsElegidos.slice() };
-    return { equipo: ebsElegidos[0] || null, apoyo: ebsElegidos.slice(1) };
+    if (apoyaCualquiera()) return { equipo: null, apoyo: [], apoyaCualquierEbs: true };
+    if (soloApoya()) return { equipo: null, apoyo: ebsElegidos.slice(), apoyaCualquierEbs: false };
+    return { equipo: ebsElegidos[0] || null, apoyo: ebsElegidos.slice(1), apoyaCualquierEbs: false };
   }
 
   /* Qué se le explica a quien crea la cuenta según el rol elegido. El rol
@@ -516,6 +554,13 @@
       '¿Cuál?' + (elige ? '' : ' *');
 
     $('usuarioCampoEquipo').hidden = !requiereEquipo(rol);
+    /* «Apoya a cualquier EBS» sólo para quien captura con su rol: el maestro
+       y la coordinación tienen su propia forma de indicar el EBS. */
+    const cualquieraPermitido = nivel === 'profesional' || nivel === 'tecnico';
+    const antes = apoyaCualquiera();
+    $('usuarioEbsCualquieraCampo').hidden = !cualquieraPermitido;
+    if (!cualquieraPermitido) $('usuarioEbsCualquiera').checked = false;
+    if (antes !== apoyaCualquiera() || $('usuarioEbsCualquiera').checked) pintarEbs();
 
     $('usuarioCampoCargo').hidden = !muestraCargo(rol);
     $('usuarioCargo').placeholder = PLACEHOLDER_CARGO[nivel] || '';
@@ -599,8 +644,8 @@
     const ebs = !$('usuarioCampoEquipo').hidden
       ? ebsParaEnviar()
       : (editando && editando.rol === rol
-        ? { equipo: editando.equipo || null, apoyo: editando.apoyo || [] }
-        : { equipo: null, apoyo: [] });
+        ? { equipo: editando.equipo || null, apoyo: editando.apoyo || [], apoyaCualquierEbs: !!editando.apoyaCualquierEbs }
+        : { equipo: null, apoyo: [], apoyaCualquierEbs: false });
     return {
       id: f.id.value || undefined,
       tipoId: $('usuarioTipoId').value,
@@ -612,6 +657,7 @@
       rol: rol,
       equipo: ebs.equipo,
       apoyo: ebs.apoyo,
+      apoyaCualquierEbs: ebs.apoyaCualquierEbs,
       perfil: eligePerfil($('usuarioRol').value) ? $('usuarioPerfil').value : undefined,
       perfilOtro: $('usuarioPerfilOtro').value.trim() || null,
       activo: editando ? $('usuarioActivo').checked : true

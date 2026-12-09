@@ -65,6 +65,19 @@ function validarDatos(datos, paraCrear) {
   const listaApoyo = Array.isArray(d.apoyo) ? d.apoyo : String(d.apoyo || '').split(/[,;\s]+/);
   salida.apoyo = listaApoyo.map(function (c) { return String(c || '').trim().toUpperCase(); })
     .filter(function (c, i, todos) { return c && todos.indexOf(c) === i; });
+
+  /* Apoya a cualquier EBS, sin saber de antemano a cuáles (enfoque
+     diferencial, archivo 25): sin EBS fijos; en cada ficha indica el de la
+     visita. Sólo para quien captura con su rol (profesional o técnico). En
+     una lista de EBS (consola, Excel) se pide con «CUALQUIERA» o «TODOS». */
+  const PALABRAS_CUALQUIERA = ['CUALQUIERA', 'CUALQUIER', 'TODOS'];
+  const pideCualquiera = d.apoyaCualquierEbs === true ||
+    /^(true|si|sí|1)$/i.test(String(d.apoyaCualquierEbs === undefined || d.apoyaCualquierEbs === null ? '' : d.apoyaCualquierEbs).trim()) ||
+    salida.apoyo.some(function (c) { return PALABRAS_CUALQUIERA.indexOf(c) !== -1; });
+  const nivelDelRol = roles.nivelDe(salida.rol);
+  salida.apoyaCualquierEbs = pideCualquiera && (nivelDelRol === 'profesional' || nivelDelRol === 'tecnico');
+  salida.apoyo = salida.apoyo.filter(function (c) { return PALABRAS_CUALQUIERA.indexOf(c) === -1; });
+  if (salida.apoyaCualquierEbs) salida.apoyo = [];
   if (salida.apoyo.length > 0 && !roles.requiereEquipo(salida.rol)) salida.apoyo = [];
   salida.apoyo.forEach(function (codigo) {
     if (!/^[A-Za-z0-9]{3,20}$/.test(codigo)) {
@@ -72,12 +85,12 @@ function validarDatos(datos, paraCrear) {
     }
   });
 
-  salida.equipo = d.equipo ? String(d.equipo).trim().toUpperCase() : null;
+  salida.equipo = d.equipo && !salida.apoyaCualquierEbs ? String(d.equipo).trim().toUpperCase() : null;
   /* Puede trabajar en varios EBS: el principal (equipo) y los demás (apoyo).
      El principal no se repite entre los demás. */
   salida.apoyo = salida.apoyo.filter(function (c) { return c !== salida.equipo; });
   if (salida.apoyo.length > 30) throw new ErrorDeCuenta('Son demasiados EBS para una persona (máximo 30).', 'apoyo');
-  if (roles.requiereEquipo(salida.rol) && !salida.equipo && salida.apoyo.length === 0) {
+  if (roles.requiereEquipo(salida.rol) && !salida.equipo && salida.apoyo.length === 0 && !salida.apoyaCualquierEbs) {
     throw new ErrorDeCuenta('Un rol que captura fichas necesita al menos un Equipo Básico de Salud: elija su EBS (o los EBS que apoya).', 'equipo');
   }
   if (salida.equipo && !/^[A-Za-z0-9]{3,20}$/.test(salida.equipo)) {
@@ -182,19 +195,23 @@ async function crearCuenta(cliente, datos, opciones) {
   try {
     funcionarioId = (await cliente.query(`
       INSERT INTO aps.funcionario (tipo_id, numero_id, nombre_completo, perfil_profesional, perfil_otro, equipo_salud_id,
-                                   cargo, correo, telefono, activo)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
+                                   cargo, correo, telefono, apoya_cualquier_ebs, activo)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
       ON CONFLICT (tipo_id, numero_id) DO UPDATE
         SET nombre_completo = EXCLUDED.nombre_completo,
             perfil_profesional = COALESCE(EXCLUDED.perfil_profesional, aps.funcionario.perfil_profesional),
             perfil_otro = COALESCE(EXCLUDED.perfil_otro, aps.funcionario.perfil_otro),
-            equipo_salud_id = COALESCE(EXCLUDED.equipo_salud_id, aps.funcionario.equipo_salud_id),
+            /* Quien apoya a cualquier EBS no tiene uno propio. */
+            equipo_salud_id = CASE WHEN EXCLUDED.apoya_cualquier_ebs THEN NULL
+                                   ELSE COALESCE(EXCLUDED.equipo_salud_id, aps.funcionario.equipo_salud_id) END,
             cargo = COALESCE(EXCLUDED.cargo, aps.funcionario.cargo),
             correo = COALESCE(EXCLUDED.correo, aps.funcionario.correo),
             telefono = COALESCE(EXCLUDED.telefono, aps.funcionario.telefono),
+            apoya_cualquier_ebs = EXCLUDED.apoya_cualquier_ebs,
             activo = true
       RETURNING id
-    `, [d.tipoId, d.documento, d.nombre, d.perfil, d.perfilOtro, equipoId, d.cargo, d.correo, d.telefono])).rows[0].id;
+    `, [d.tipoId, d.documento, d.nombre, d.perfil, d.perfilOtro, equipoId, d.cargo, d.correo, d.telefono,
+      d.apoyaCualquierEbs])).rows[0].id;
   } catch (error) {
     if (error.code === '23514') throw new ErrorDeCuenta('El documento no tiene el formato de ese tipo.', 'documento');
     throw error;
@@ -231,9 +248,11 @@ async function modificarCuenta(cliente, usuarioId, datos) {
            activo = $6,
            cargo = $7,
            correo = $8,
-           telefono = $9
+           telefono = $9,
+           apoya_cualquier_ebs = $10
      WHERE id = $1
-  `, [fila.funcionario_id, d.nombre, d.perfil, d.perfilOtro, equipoId, d.activo, d.cargo, d.correo, d.telefono]);
+  `, [fila.funcionario_id, d.nombre, d.perfil, d.perfilOtro, equipoId, d.activo, d.cargo, d.correo, d.telefono,
+    d.apoyaCualquierEbs]);
   await guardarApoyo(cliente, fila.funcionario_id, d.apoyo);
 
   await cliente.query(`
@@ -273,7 +292,7 @@ const CONSULTA_LISTADO = `
   SELECT u.id, u.documento, u.rol, u.activo, u.debe_cambiar_clave, u.bloqueado_hasta,
          u.creado_en, u.ultimo_acceso_en,
          f.tipo_id, f.nombre_completo, f.perfil_profesional, f.perfil_otro,
-         f.cargo, f.correo, f.telefono,
+         f.cargo, f.correo, f.telefono, f.apoya_cualquier_ebs,
          e.codigo AS equipo_codigo,
          (SELECT array_agg(ea.codigo ORDER BY ea.codigo)
             FROM aps.funcionario_apoyo_ebs a JOIN aps.equipo_salud ea ON ea.id = a.equipo_salud_id
@@ -299,6 +318,7 @@ function filaPublica(fila) {
     telefono: fila.telefono,
     equipo: fila.equipo_codigo,
     apoyo: fila.apoyo_codigos || [],
+    apoyaCualquierEbs: fila.apoya_cualquier_ebs === true,
     activo: fila.activo,
     debeCambiarClave: fila.debe_cambiar_clave,
     bloqueadoHasta: fila.bloqueado_hasta,

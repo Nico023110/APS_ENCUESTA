@@ -659,6 +659,124 @@ async function correrPruebas() {
       JSON.stringify(responsable));
   }
 
+  console.log('\n=== 5g. Quien apoya a cualquier EBS indica el de cada visita (archivo 25) ===');
+
+  /* Enfoque diferencial sin saber de antemano a qué EBS apoyará: la cuenta no
+     tiene EBS fijos; cada ficha queda en el EBS que indica (registrado), y ve
+     las fichas de los EBS en que ya registró alguna. */
+  const cuentasCualquiera = new Client(opcionesConexion(process.env.DATABASE_URL || process.env.POSTGRES_URL));
+  await cuentasCualquiera.connect();
+  await asegurarUsuarioDePrueba(cuentasCualquiera, { documento: '1144099006', nombre: 'Prueba Enfoque Cualquiera', rol: 'enfermeria', equipo: null });
+  await cuentasCualquiera.query("UPDATE aps.funcionario SET apoya_cualquier_ebs = true WHERE tipo_id = 'CC' AND numero_id = '1144099006'");
+  await cuentasCualquiera.query(`DELETE FROM aps.funcionario_apoyo_ebs
+    WHERE funcionario_id = (SELECT id FROM aps.funcionario WHERE tipo_id = 'CC' AND numero_id = '1144099006')`);
+  await cuentasCualquiera.query("DELETE FROM aps.usuario WHERE documento = '1144099016'");
+  await cuentasCualquiera.query("DELETE FROM aps.funcionario WHERE numero_id = '1144099016'");
+  await cuentasCualquiera.end();
+
+  let enfoque = await iniciarSesionDePrueba(BASE, { documento: '1144099006', clave: USUARIO_PRUEBA.clave });
+  verificar('La sesión dice que apoya a cualquier EBS y aún no ve ninguno',
+    enfoque.usuario.apoyaCualquierEbs === true && !enfoque.usuario.equipoCodigo &&
+    Array.isArray(enfoque.usuario.equiposApoyoCodigos) && enfoque.usuario.equiposApoyoCodigos.length === 0,
+    JSON.stringify({ c: enfoque.usuario.apoyaCualquierEbs, e: enfoque.usuario.equipoCodigo, a: enfoque.usuario.equiposApoyoCodigos }));
+  const vistasAntes = await fetch(BASE + '/api/listar_fichas', { headers: enfoque.cabeceras }).then(function (x) { return x.json(); });
+  verificar('  y su historial empieza vacío', Array.isArray(vistasAntes) && vistasAntes.length === 0,
+    'filas ' + (Array.isArray(vistasAntes) ? vistasAntes.length : JSON.stringify(vistasAntes).slice(0, 80)));
+
+  const equipoDeFicha = async function (codigo) {
+    const c = new Client(opcionesConexion(process.env.DATABASE_URL || process.env.POSTGRES_URL));
+    await c.connect();
+    const fila = (await c.query(`
+      SELECT eq.codigo, fu.numero_id FROM aps.ficha f
+        JOIN aps.equipo_salud eq ON eq.id = f.equipo_salud_id
+        JOIN aps.funcionario fu ON fu.id = f.responsable_id
+       WHERE f.codigo = $1`, [codigo])).rows[0] || {};
+    await c.end();
+    return fila;
+  };
+
+  /* Sufijos propios: 6a usa c1…c4 y se cruzarían los códigos de ficha. */
+  const enEbs99 = fichaValida(sello + 'ae1');
+  enEbs99.equipoSaludId = 'ebs99';
+  r = await enviar(enEbs99, enfoque.cabeceras);
+  verificar('Registra una ficha en el EBS que indica (EBS99) => 200', r.estado === 200,
+    'estado ' + r.estado + ' ' + JSON.stringify(r.cuerpo).slice(0, 200));
+  let firma = await equipoDeFicha(enEbs99.codigoFicha);
+  verificar('  la ficha queda en EBS99, firmada por ella', firma.codigo === 'EBS99' && firma.numero_id === '1144099006',
+    JSON.stringify(firma));
+
+  const enEbs12 = fichaValida(sello + 'ae2');
+  enEbs12.equipoSaludId = 'EBS12';
+  r = await enviar(enEbs12, enfoque.cabeceras);
+  firma = r.estado === 200 ? await equipoDeFicha(enEbs12.codigoFicha) : {};
+  verificar('Otra visita en otro EBS (EBS12) queda en EBS12', r.estado === 200 && firma.codigo === 'EBS12',
+    'estado ' + r.estado + ' ' + JSON.stringify(firma));
+
+  const noRegistrado = fichaValida(sello + 'ae3');
+  noRegistrado.equipoSaludId = 'EBS999X';
+  r = await enviar(noRegistrado, enfoque.cabeceras);
+  verificar('Un EBS que no está registrado => 400 en el ítem 10', r.estado === 400 && bloqueoEn(r.cuerpo, 'equipoSaludId'),
+    'estado ' + r.estado + ' ' + JSON.stringify(r.cuerpo).slice(0, 200));
+
+  const sinIndicar = fichaValida(sello + 'ae4');
+  sinIndicar.equipoSaludId = '';
+  r = await enviar(sinIndicar, enfoque.cabeceras);
+  verificar('Sin indicar el EBS => 400 en el ítem 10', r.estado === 400 && bloqueoEn(r.cuerpo, 'equipoSaludId'), 'estado ' + r.estado);
+
+  enfoque = await iniciarSesionDePrueba(BASE, { documento: '1144099006', clave: USUARIO_PRUEBA.clave });
+  verificar('Ahora su sesión trae los EBS en que trabajó: EBS12 y EBS99',
+    (enfoque.usuario.equiposApoyoCodigos || []).slice().sort().join() === 'EBS12,EBS99',
+    JSON.stringify(enfoque.usuario.equiposApoyoCodigos));
+  const vistasDespues = await fetch(BASE + '/api/listar_fichas', { headers: enfoque.cabeceras }).then(function (x) { return x.json(); });
+  const codigosVistos = (Array.isArray(vistasDespues) ? vistasDespues : []).map(function (f) { return f.codigoFicha; });
+  verificar('  y su historial trae sus dos fichas', codigosVistos.indexOf(enEbs99.codigoFicha) !== -1 &&
+    codigosVistos.indexOf(enEbs12.codigoFicha) !== -1, codigosVistos.length + ' fichas');
+  verificar('  y también las de sus compañeros de esos EBS', codigosVistos.indexOf(ajena.codigoFicha) !== -1,
+    codigosVistos.length + ' fichas');
+  verificar('  pero ninguna de un EBS en que no ha trabajado', (Array.isArray(vistasDespues) ? vistasDespues : []).every(function (f) {
+    return f.equipoSaludId === 'EBS12' || f.equipoSaludId === 'EBS99';
+  }), JSON.stringify((vistasDespues || []).map(function (f) { return f.equipoSaludId; }).filter(function (c, i, t) { return t.indexOf(c) === i; })));
+
+  const delEquipo12 = await fetch(BASE + '/api/listar_fichas', { headers: sesion.cabeceras }).then(function (x) { return x.json(); });
+  const codigos12 = (Array.isArray(delEquipo12) ? delEquipo12 : []).map(function (f) { return f.codigoFicha; });
+  verificar('El EBS12 ve la ficha que ella hizo en EBS12, y no la de EBS99',
+    codigos12.indexOf(enEbs12.codigoFicha) !== -1 && codigos12.indexOf(enEbs99.codigoFicha) === -1);
+
+  const creaCualquiera = await usuariosApi(admin.cabeceras, {
+    accion: 'crear', documento: '1144099016', nombre: 'Enfoque Por Api', rol: 'enfermeria', apoyaCualquierEbs: true
+  });
+  verificar('El administrador crea una cuenta que apoya a cualquier EBS => 200',
+    creaCualquiera.estado === 200 && creaCualquiera.cuerpo.usuario && creaCualquiera.cuerpo.usuario.apoyaCualquierEbs === true &&
+    !creaCualquiera.cuerpo.usuario.equipo && (creaCualquiera.cuerpo.usuario.apoyo || []).length === 0,
+    'estado ' + creaCualquiera.estado + ' ' + JSON.stringify(creaCualquiera.cuerpo).slice(0, 200));
+  const idCualquiera = creaCualquiera.cuerpo.usuario && creaCualquiera.cuerpo.usuario.id;
+  const pasaAFija = await usuariosApi(admin.cabeceras, {
+    accion: 'modificar', id: idCualquiera, nombre: 'Enfoque Por Api', rol: 'enfermeria', equipo: 'EBS12',
+    apoyaCualquierEbs: false, activo: true
+  });
+  verificar('  y pasarla a un EBS fijo la deja como cualquier otra',
+    pasaAFija.estado === 200 && pasaAFija.cuerpo.usuario.apoyaCualquierEbs === false && pasaAFija.cuerpo.usuario.equipo === 'EBS12',
+    'estado ' + pasaAFija.estado + ' ' + JSON.stringify(pasaAFija.cuerpo).slice(0, 200));
+  const vuelveACualquiera = await usuariosApi(admin.cabeceras, {
+    accion: 'modificar', id: idCualquiera, nombre: 'Enfoque Por Api', rol: 'enfermeria', equipo: 'EBS12',
+    apoyaCualquierEbs: true, activo: true
+  });
+  verificar('  y volver a marcarla le quita el EBS fijo',
+    vuelveACualquiera.estado === 200 && vuelveACualquiera.cuerpo.usuario.apoyaCualquierEbs === true && !vuelveACualquiera.cuerpo.usuario.equipo,
+    'estado ' + vuelveACualquiera.estado + ' ' + JSON.stringify(vuelveACualquiera.cuerpo).slice(0, 200));
+  const auditoriaEbs = await (async function () {
+    const c = new Client(opcionesConexion(process.env.DATABASE_URL || process.env.POSTGRES_URL));
+    await c.connect();
+    const filas = (await c.query(`
+      SELECT valor_anterior, valor_nuevo FROM aud.evento
+       WHERE entidad = 'usuario' AND entidad_id = $1 AND campo = 'ebs' ORDER BY id`, [idCualquiera])).rows;
+    await c.end();
+    return filas;
+  })().catch(function (error) { return { error: error.message }; });
+  verificar('  cada cambio queda en la auditoría como «apoya cualquier EBS»',
+    Array.isArray(auditoriaEbs) && auditoriaEbs.some(function (f) { return f.valor_anterior === 'apoya cualquier EBS'; }) &&
+    auditoriaEbs.some(function (f) { return f.valor_nuevo === 'apoya cualquier EBS'; }), JSON.stringify(auditoriaEbs));
+
   console.log('\n=== 6. Ficha válida: se guarda tal como se envió ===');
 
   const buena = fichaValida(sello + 'z');

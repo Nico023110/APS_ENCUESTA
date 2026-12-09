@@ -242,9 +242,12 @@ function perfilPublico(fila) {
     equipoSaludId: numero(fila.equipo_salud_id),
     equipoCodigo: fila.equipo_codigo,
     /* EBS a los que apoya sin pertenecer a ellos (enfoque diferencial):
-       firma el ítem 10 con uno de ellos y ve sus fichas. */
+       firma el ítem 10 con uno de ellos y ve sus fichas. Quien apoya a
+       cualquier EBS elige en el ítem 10 entre todos los registrados; aquí
+       van los EBS en que ya registró fichas, que son los que ve. */
     equiposApoyo: (fila.apoyo || []).map(function (e) { return Number(e.id); }),
     equiposApoyoCodigos: (fila.apoyo || []).map(function (e) { return e.codigo; }),
+    apoyaCualquierEbs: fila.apoya_cualquier_ebs === true,
     debeCambiarClave: fila.debe_cambiar_clave,
     sesionExpiraEn: fila.expira_en
   };
@@ -254,12 +257,18 @@ const CONSULTA_USUARIO = `
   SELECT u.id AS usuario_id, u.documento, u.clave_hash, u.rol, u.activo,
          u.debe_cambiar_clave, u.intentos_fallidos, u.bloqueado_hasta,
          f.id AS funcionario_id, f.tipo_id, f.nombre_completo, f.perfil_profesional, f.perfil_otro,
-         f.activo AS funcionario_activo,
+         f.activo AS funcionario_activo, f.apoya_cualquier_ebs,
          e.id AS equipo_salud_id, e.codigo AS equipo_codigo,
+         /* Los que apoya: los de su lista y, si apoya a cualquier EBS
+            (archivo 25), aquellos en que ya registró alguna ficha. */
          (SELECT json_agg(json_build_object('id', ea.id, 'codigo', ea.codigo) ORDER BY ea.codigo)
-            FROM aps.funcionario_apoyo_ebs a
-            JOIN aps.equipo_salud ea ON ea.id = a.equipo_salud_id AND ea.activo
-           WHERE a.funcionario_id = f.id) AS apoyo
+            FROM aps.equipo_salud ea
+           WHERE ea.activo
+             AND (EXISTS (SELECT 1 FROM aps.funcionario_apoyo_ebs a
+                           WHERE a.funcionario_id = f.id AND a.equipo_salud_id = ea.id)
+                  OR (f.apoya_cualquier_ebs
+                      AND EXISTS (SELECT 1 FROM aps.ficha fi
+                                   WHERE fi.responsable_id = f.id AND fi.equipo_salud_id = ea.id)))) AS apoyo
     FROM aps.usuario u
     JOIN aps.funcionario f ON f.id = u.funcionario_id
     LEFT JOIN aps.equipo_salud e ON e.id = f.equipo_salud_id

@@ -62,8 +62,12 @@ async function vigentes(cliente, fichaId) {
 async function candidatos(cliente, ficha) {
   const filas = (await cliente.query(`
     SELECT u.id, u.documento, u.rol, fu.id AS funcionario_id, fu.nombre_completo, fu.equipo_salud_id,
+           /* Los EBS que apoya y, si apoya a cualquiera (archivo 25), los
+              de sus fichas: los mismos que ve al iniciar sesión (_auth.js). */
            (SELECT array_agg(a.equipo_salud_id) FROM aps.funcionario_apoyo_ebs a
-             WHERE a.funcionario_id = fu.id) AS equipos_apoyo
+             WHERE a.funcionario_id = fu.id) ||
+           (SELECT array_agg(DISTINCT fi.equipo_salud_id) FROM aps.ficha fi
+             WHERE fu.apoya_cualquier_ebs AND fi.responsable_id = fu.id) AS equipos_apoyo
       FROM aps.usuario u
       JOIN aps.funcionario fu ON fu.id = u.funcionario_id
      WHERE u.activo AND fu.activo

@@ -385,13 +385,15 @@ async function cargarCatalogoDeAcciones() {
 }
 
 /* RN-010 — Los EBS registrados, para el ítem 10 de quien lidera una zona y
-   elige el EBS de cada visita (sesion.js le deja el campo abierto). */
+   elige el EBS de cada visita (sesion.js le deja el campo abierto), y para
+   quien apoya a cualquier EBS (sesion.js le pone la lista de todos). */
 function pintarListaDeEquipos() {
   const lista = document.getElementById('listaEquiposEbs');
   if (!lista || typeof CAT_EQUIPOS_EBS === 'undefined') return;
   lista.innerHTML = CAT_EQUIPOS_EBS.map(function (codigo) {
     return '<option value="' + escaparHtml(codigo) + '"></option>';
   }).join('');
+  if (typeof SESION !== 'undefined' && SESION.refrescarEquipos) SESION.refrescarEquipos();
 }
 
 /* RN-222 — El cierre por causa externa exige registrar el motivo. */

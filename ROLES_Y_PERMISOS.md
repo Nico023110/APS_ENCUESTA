@@ -76,6 +76,19 @@ El instrumento no distingue permisos entre profesiones; lo que distingue es el
   cuenta en cada uno. Un código aún no registrado sólo puede ser el principal
   (el servidor crea sólo ese equipo). Cada cambio de EBS de una cuenta queda en
   `aud.evento` (campo `ebs`) con el antes y el después.
+- **Personal que apoya a cualquier EBS** (enfoque diferencial, 2026‑12‑09):
+  para quien va a apoyar a varios EBS sin que se sepa de antemano a cuáles.
+  En «Usuarios», con la casilla *Apoya a cualquier EBS* (sólo profesionales
+  y técnicos) la cuenta queda sin EBS fijos
+  (`aps.funcionario.apoya_cualquier_ebs`, archivo 25). En el ítem 10 elige,
+  de la lista de **todos los EBS registrados**, el de cada visita; el
+  servidor sólo exige que esté registrado. La ficha se firma con ese EBS y
+  cuenta para él en todos los reportes. «Su equipo» son los EBS en que ya
+  registró alguna ficha: ve, completa y evoluciona las fichas de esos EBS
+  (las de sus compañeros también), y en productividad aparece en cada uno.
+  Con lote o Excel se pide con `"apoyaCualquierEbs": true` o con
+  `"CUALQUIERA"` en `apoyo`. Queda en `aud.evento` como «apoya cualquier
+  EBS».
 - **Administrador**: administra (cuentas, equipos, catálogos) y consulta y
   corrige cualquier ficha; no captura.
 - **Maestro**: lo hace todo y es el **único que elimina una ficha** de la

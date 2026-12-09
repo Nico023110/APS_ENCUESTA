@@ -66,8 +66,13 @@ function etiqueta(entrada) {
   return '…' + String(entrada.documento || '????').slice(-4) + '  ' + roles.etiquetaDeRol(entrada.rol);
 }
 
+/* «apoyaCualquierEbs»: true (o «CUALQUIERA» en apoyo) crea la cuenta que
+   elige el EBS en cada ficha, sin lista fija (_usuarios.js). */
 function ebsDe(entrada) {
   const apoyo = Array.isArray(entrada.apoyo) ? entrada.apoyo : [];
+  const cualquiera = entrada.apoyaCualquierEbs === true ||
+    apoyo.some(function (c) { return /^(CUALQUIERA|CUALQUIER|TODOS)$/i.test(String(c).trim()); });
+  if (cualquiera) return 'Apoya a cualquier EBS';
   return apoyo.length > 0 ? 'Apoya a ' + apoyo.join(', ') : (entrada.equipo || '');
 }
 

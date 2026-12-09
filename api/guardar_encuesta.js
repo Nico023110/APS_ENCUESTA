@@ -1169,9 +1169,13 @@ module.exports = async (req, res) => {
          que tiene que estar registrado: un código mal escrito crearía un
          equipo fantasma al que nadie más ve. */
       let equipoDeLaFicha = usuario.equipoCodigo;
+      /* Quien apoya a cualquier EBS (enfoque diferencial, sin saber de
+         antemano a cuáles) indica el de la visita como la coordinación: tiene
+         que estar registrado. */
+      const abierto = usuario.apoyaCualquierEbs === true && !roles.eligeEquipoDeLaFicha(usuario.rol);
       /* Quien apoya a varios EBS sin pertenecer a ellos (enfoque diferencial)
          firma con el EBS de la visita, que tiene que ser uno de los suyos. */
-      const apoyo = roles.eligeEquipoDeLaFicha(usuario.rol) ? [] : (usuario.equiposApoyoCodigos || []);
+      const apoyo = roles.eligeEquipoDeLaFicha(usuario.rol) || abierto ? [] : (usuario.equiposApoyoCodigos || []);
       if (apoyo.length > 0) {
         const permitidos = (usuario.equipoCodigo ? [usuario.equipoCodigo] : []).concat(apoyo);
         const indicado = (texto(req.body.equipoSaludId) || '').toUpperCase();
@@ -1191,7 +1195,7 @@ module.exports = async (req, res) => {
             advertencias: []
           });
         }
-      } else if (!equipoDeLaFicha && roles.eligeEquipoDeLaFicha(usuario.rol)) {
+      } else if (abierto || (!equipoDeLaFicha && roles.eligeEquipoDeLaFicha(usuario.rol))) {
         const indicado = (texto(req.body.equipoSaludId) || '').toUpperCase();
         equipoDeLaFicha = await equipoRegistrado(cliente, indicado);
         if (!equipoDeLaFicha) {

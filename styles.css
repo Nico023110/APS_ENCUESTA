@@ -7661,6 +7661,8 @@ html.nivel-administrador #sincronia { display: none; }
 .usuarios__apoya { font-size: var(--fs-micro); color: var(--ink-500); margin: 0 2px; }
 /* El principal, cuando trabaja en varios EBS: el mismo chip en azul. */
 .usuarios__ebs--principal { background: var(--brand-50); color: var(--brand-800); box-shadow: inset 0 0 0 1px var(--brand-100); }
+/* «cualquier EBS» no es un código: va en la letra del texto. */
+.usuarios__ebs--cualquiera { font-family: inherit; }
 
 /* ---- EBS de la persona en el formulario (uno o varios) -------------------
    Una lista de fichas: el principal en azul con su etiqueta, los demás en
@@ -7713,6 +7715,7 @@ html.nivel-administrador #sincronia { display: none; }
 .usuarios-ebs__cancelar:hover { background: rgba(11, 18, 32, 0.06); color: var(--ink-800); }
 .usuarios-ebs__accion:focus-visible,
 .usuarios-ebs__cancelar:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--brand-600); }
+.usuarios-ebs__agregar[hidden] { display: none; }
 .usuarios-ebs__agregar select { width: 100%; max-width: 340px; }
 .usuarios-ebs__agregar select[hidden] { display: none; }
 .usuarios-ebs__nuevo { display: flex; align-items: center; gap: var(--s-2); max-width: 420px; }

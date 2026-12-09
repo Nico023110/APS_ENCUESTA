@@ -26,9 +26,11 @@ const { requerirSesion } = require('./_auth');
 const cuentas = require('./_usuarios');
 const roles = require('../roles.js');
 
-/* «EBS007 + EBS017» (principal y los demás) o «apoya EBS006, EBS035». */
+/* «EBS007 + EBS017» (principal y los demás), «apoya EBS006, EBS035» o
+   «apoya cualquier EBS». */
 function textoDeEbs(cuenta) {
   if (!cuenta) return '';
+  if (cuenta.apoyaCualquierEbs) return 'apoya cualquier EBS';
   const otros = (cuenta.apoyo || []).filter(function (c) { return c !== cuenta.equipo; }).slice().sort();
   if (cuenta.equipo) return [cuenta.equipo].concat(otros).join(' + ');
   return otros.length > 0 ? 'apoya ' + otros.join(', ') : '';
