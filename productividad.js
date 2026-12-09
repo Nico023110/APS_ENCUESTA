@@ -393,37 +393,103 @@
   }
 
   /* ---------------------------------------------------------
-     Cifras del período
-     --------------------------------------------------------- */
+     Resumen del período
+     ---------------------------------------------------------
+     Las fichas (el trabajo) abren la cadena de lo que alcanzaron:
+     viviendas, hogares, familias y personas, con la razón que une cada
+     nivel con el anterior (la misma cadena del tablero de población).
+     Debajo, el ritmo (días con fichas y promedio) y lo que quedó
+     pendiente, con su punto ámbar y su texto. Las ocho cifras llevan
+     reporte__cifra-valor y van en este orden: fichas, viviendas, hogares,
+     familias, personas, días, promedio y plan pendiente. */
 
-  function cifra(valor, etiqueta, apagada) {
-    const caja = elemento('div', 'reporte__cifra' + (apagada ? ' is-cero' : ''));
-    caja.appendChild(elemento('span', 'reporte__cifra-valor', valor));
-    caja.appendChild(elemento('span', 'reporte__cifra-etiqueta', etiqueta));
-    return caja;
+  function icono(nombre) {
+    const i = elemento('i', 'ph ' + nombre);
+    i.setAttribute('aria-hidden', 'true');
+    return i;
   }
 
-  function pintarCifras(destino, t) {
-    const cifras = elemento('div', 'reporte__cifras');
-    const prom = t.diasActivos > 0 ? t.fichas / t.diasActivos : 0;
-    const segun = function (n, uno, varios) { return n === 1 ? uno : varios; };
-    [
-      [cantidad(t.fichas), segun(t.fichas, 'ficha', 'fichas'), t.fichas === 0],
-      [cantidad(t.viviendas), segun(t.viviendas, 'vivienda', 'viviendas'), t.viviendas === 0],
-      [cantidad(t.hogares), segun(t.hogares, 'hogar', 'hogares'), t.hogares === 0],
-      [cantidad(t.familias), segun(t.familias, 'familia', 'familias'), t.familias === 0],
-      [cantidad(t.personas), segun(t.personas, 'persona', 'personas'), t.personas === 0],
-      [cantidad(t.diasActivos), segun(t.diasActivos, 'día con fichas', 'días con fichas'), t.diasActivos === 0],
-      [decimal(prom), 'fichas por día con actividad', prom === 0],
-      [cantidad(t.planPendiente), 'con plan de cuidado pendiente', t.planPendiente === 0]
-    ].forEach(function (c) { cifras.appendChild(cifra(c[0], c[1], c[2])); });
-    destino.appendChild(cifras);
+  function segun(n, uno, varios) { return n === 1 ? uno : varios; }
 
-    const notas = [];
-    if (t.incompletas) notas.push(cantidad(t.incompletas) + ' visitas cerradas como incompletas');
-    if (t.sinConsentimiento) notas.push(cantidad(t.sinConsentimiento) + ' sin consentimiento');
-    if (t.integrantesPendientes) notas.push(cantidad(t.integrantesPendientes) + ' integrantes declarados por completar');
-    if (notas.length) destino.appendChild(elemento('p', 'field-hint productividad__notas', 'Además: ' + notas.join(' · ') + '.'));
+  /* «1,3 por familia»; vacío (pero con su renglón) si no hay con qué dividir. */
+  function razon(parte, todo, texto) {
+    return todo > 0 ? decimal(parte / todo) + ' ' + texto : '';
+  }
+
+  function pintarResumen(destino, datos) {
+    const t = datos.totales;
+    const panel = elemento('section', 'productividad__panel productividad__resumen');
+    panel.setAttribute('aria-labelledby', 'productividadResumenTitulo');
+
+    const cabecera = elemento('div', 'productividad__panel-cabecera');
+    const titulo = elemento('h3', 'productividad__panel-titulo', 'Resumen del período');
+    titulo.id = 'productividadResumenTitulo';
+    cabecera.appendChild(titulo);
+    const alcance = elemento('p', 'productividad__alcance');
+    alcance.appendChild(icono('ph-calendar-blank'));
+    alcance.appendChild(elemento('span', null, describirFiltros(datos)));
+    cabecera.appendChild(alcance);
+    panel.appendChild(cabecera);
+
+    /* Cinco eslabones iguales en una rejilla: icono, cifra, nombre y
+       detalle de cada uno caen en la misma fila que los de sus vecinos. */
+    const cadena = elemento('ol', 'cadena productividad__cadena');
+    cadena.setAttribute('aria-label', 'Las fichas del período y lo que alcanzaron');
+    [
+      { valor: t.fichas, uno: 'ficha', varios: 'fichas', icono: 'ph-clipboard-text',
+        detalle: porRegistro(datos.periodo.fecha) ? 'guardadas en la app' : 'con la visita en el período' },
+      { valor: t.viviendas, uno: 'vivienda', varios: 'viviendas', icono: 'ph-house-line', detalle: segun(t.viviendas, 'visitada', 'visitadas') },
+      { valor: t.hogares, uno: 'hogar', varios: 'hogares', icono: 'ph-door-open', detalle: razon(t.hogares, t.viviendas, 'por vivienda') },
+      { valor: t.familias, uno: 'familia', varios: 'familias', icono: 'ph-users-three', detalle: razon(t.familias, t.hogares, 'por hogar') },
+      { valor: t.personas, uno: 'persona', varios: 'personas', icono: 'ph-user', detalle: razon(t.personas, t.familias, 'por familia') }
+    ].forEach(function (n, i) {
+      const li = elemento('li', 'cadena__nivel' + (i === 0 ? ' productividad__eslabon-fichas' : '') +
+        (n.valor === 0 ? ' cadena__nivel--cero' : ''));
+      if (i > 0) {
+        const conector = elemento('span', 'cadena__conector');
+        conector.setAttribute('aria-hidden', 'true');
+        conector.appendChild(icono('ph-caret-right'));
+        li.appendChild(conector);
+      }
+      const chip = elemento('span', 'cadena__icono');
+      chip.setAttribute('aria-hidden', 'true');
+      chip.appendChild(icono(n.icono));
+      li.appendChild(chip);
+      li.appendChild(elemento('span', 'cadena__valor reporte__cifra-valor', cantidad(n.valor)));
+      li.appendChild(elemento('span', 'cadena__etiqueta', segun(n.valor, n.uno, n.varios)));
+      li.appendChild(elemento('span', 'cadena__detalle', n.detalle));
+      cadena.appendChild(li);
+    });
+    panel.appendChild(cadena);
+
+    /* Segunda franja, en las mismas cinco columnas: el ritmo (días con
+       fichas y promedio) y lo pendiente (ámbar, con su texto). En cero, se
+       apaga. Sólo días, promedio y plan pendiente son cifras del reporte
+       (reporte__cifra-valor); las otras dos son avisos. */
+    const prom = t.diasActivos > 0 ? t.fichas / t.diasActivos : 0;
+    const indicadores = elemento('ul', 'productividad__indicadores');
+    indicadores.setAttribute('aria-label', 'Ritmo y pendientes');
+    const indicador = function (d) {
+      const li = elemento('li', 'productividad__indicador' + (d.pendiente ? ' is-pendiente' : '') + (d.cero ? ' is-cero' : ''));
+      li.appendChild(icono(d.icono));
+      li.appendChild(elemento('span', 'productividad__indicador-valor' + (d.cifra ? ' reporte__cifra-valor' : ''), d.valor));
+      li.appendChild(document.createTextNode(' '));
+      li.appendChild(elemento('span', 'productividad__indicador-etiqueta', d.etiqueta));
+      if (d.nota) li.appendChild(elemento('span', 'productividad__indicador-nota', d.nota));
+      indicadores.appendChild(li);
+    };
+    indicador({ icono: 'ph-calendar-dots', valor: cantidad(t.diasActivos), cifra: true, cero: t.diasActivos === 0,
+      etiqueta: segun(t.diasActivos, 'día con fichas', 'días con fichas') });
+    indicador({ icono: 'ph-trend-up', valor: decimal(prom), cifra: true, cero: prom === 0, etiqueta: 'fichas por día con actividad' });
+    indicador({ icono: 'ph-clipboard', valor: cantidad(t.planPendiente), cifra: true, pendiente: t.planPendiente > 0,
+      cero: t.planPendiente === 0, etiqueta: 'con plan de cuidado pendiente' });
+    indicador({ icono: 'ph-user-plus', valor: cantidad(t.integrantesPendientes), pendiente: t.integrantesPendientes > 0,
+      cero: !t.integrantesPendientes, etiqueta: 'integrantes declarados por completar' });
+    indicador({ icono: 'ph-warning-circle', valor: cantidad(t.incompletas), pendiente: t.incompletas > 0,
+      cero: !t.incompletas, etiqueta: 'visitas cerradas como incompletas',
+      nota: t.sinConsentimiento ? cantidad(t.sinConsentimiento) + ' sin consentimiento' : '' });
+    panel.appendChild(indicadores);
+    destino.appendChild(panel);
   }
 
   /* ---------------------------------------------------------
@@ -461,10 +527,24 @@
     return Math.ceil(maximo / (paso / 2)) * (paso / 2);
   }
 
+  /* El gráfico se dibuja al ancho real de su panel (las letras miden lo
+     mismo en el computador y en el celular) y se vuelve a dibujar si el
+     panel cambia de ancho. */
+  let observadorGrafico = null;
+  const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+
+  function diaYMes(iso) {
+    const d = deIso(iso);
+    return d.getDate() + ' ' + MESES_CORTOS[d.getMonth()];
+  }
+
   function pintarGrafico(destino, datos) {
     const { serie, porSemana } = serieDelPeriodo(datos);
-    const bloque = elemento('section', 'productividad__bloque');
-    bloque.appendChild(elemento('h3', 'reporte__subtitulo', porSemana ? 'Fichas por semana' : 'Fichas por día'));
+    const bloque = elemento('section', 'productividad__panel productividad__bloque');
+    const cabecera = elemento('div', 'productividad__panel-cabecera');
+    cabecera.appendChild(elemento('h3', 'reporte__subtitulo', porSemana ? 'Fichas por semana' : 'Fichas por día'));
+    bloque.appendChild(cabecera);
+    if (observadorGrafico) { observadorGrafico.disconnect(); observadorGrafico = null; }
 
     const maximo = serie.reduce(function (m, p) { return Math.max(m, p.valor); }, 0);
     if (maximo === 0) {
@@ -487,56 +567,106 @@
       return;
     }
 
-    const tope = topeRedondo(maximo);
-    const NS = 'http://www.w3.org/2000/svg';
-    const ancho = 720;
-    const alto = 168;
-    const margenIzq = 30;
-    const margenInf = 22;
-    const area = ancho - margenIzq;
-    const ranura = area / serie.length;
-    /* Barras finas: hasta 24 px, con el resto de la ranura como aire; 2 px de
-       separación mínima entre vecinas. */
-    const grosor = Math.max(1, Math.min(24, ranura - 2));
-    const escala = (alto - margenInf - 8) / tope;
+    /* La línea del promedio por día con fichas: sólo por día y con al
+       menos dos días con fichas (con uno, la línea sería la barra). */
+    const t = datos.totales;
+    const prom = !porSemana && t.diasActivos > 1 && serie.length > 2 ? t.fichas / t.diasActivos : 0;
+    if (prom) {
+      const leyenda = elemento('p', 'productividad__leyenda');
+      leyenda.appendChild(elemento('span', 'productividad__leyenda-linea')).setAttribute('aria-hidden', 'true');
+      leyenda.appendChild(document.createTextNode('Promedio en los días con fichas: '));
+      leyenda.appendChild(elemento('strong', null, decimal(prom)));
+      cabecera.appendChild(leyenda);
+    }
 
-    const contenedor = elemento('div', 'productividad__grafico');
+    const contenedor = elemento('div', 'productividad__grafico' + (crecerBarras ? ' productividad__grafico--crece' : ''));
+    bloque.appendChild(contenedor);
+    destino.appendChild(bloque);
+
+    const contexto = { serie: serie, porSemana: porSemana, maximo: maximo, prom: prom };
+    let dibujado = dibujarGrafico(contenedor, contexto);
+    if (typeof ResizeObserver === 'function') {
+      const observador = new ResizeObserver(function () {
+        const ancho = Math.round(contenedor.clientWidth);
+        if (ancho >= 240 && Math.abs(ancho - dibujado) > 4) {
+          contenedor.classList.remove('productividad__grafico--crece');
+          dibujado = dibujarGrafico(contenedor, contexto);
+        }
+      });
+      observador.observe(contenedor);
+      observadorGrafico = observador;
+    }
+  }
+
+  /* Dibuja las columnas en `contenedor` y devuelve el ancho usado. */
+  function dibujarGrafico(contenedor, c) {
+    const serie = c.serie;
+    const medido = Math.round(contenedor.clientWidth || 0);
+    const ancho = medido >= 240 ? medido : 720;
+    const angosto = ancho < 520;
+    const alto = angosto ? 196 : 232;
+    const margenIzq = 30;
+    const margenDer = 2;
+    const margenSup = 22;
+    const margenInf = 28;
+    const area = ancho - margenIzq - margenDer;
+    const ranura = area / serie.length;
+    /* Columnas de hasta 30 px (20 en el celular), con un tercio de la
+       ranura como aire entre vecinas. */
+    const grosor = Math.max(1.5, Math.min(angosto ? 20 : 30, ranura * 0.64));
+    const tope = topeRedondo(Math.max(c.maximo, Math.ceil(c.prom)));
+    const base = alto - margenInf;
+    const escala = (base - margenSup) / tope;
+    /* La cifra encima de cada columna, si cabe. */
+    const conCifras = ranura >= 22;
+
+    const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 ' + ancho + ' ' + alto);
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', (porSemana ? 'Fichas por semana' : 'Fichas por día') + '; máximo ' +
-      maximo + '. El detalle está en la tabla.');
+    svg.setAttribute('aria-label', (c.porSemana ? 'Fichas por semana' : 'Fichas por día') + '; máximo ' +
+      c.maximo + (c.prom ? '; promedio en los días con fichas ' + decimal(c.prom) : '') + '. El detalle está en la tabla.');
 
     const linea = function (y, clase) {
       const l = document.createElementNS(NS, 'line');
-      l.setAttribute('x1', margenIzq); l.setAttribute('x2', ancho);
+      l.setAttribute('x1', margenIzq); l.setAttribute('x2', ancho - margenDer);
       l.setAttribute('y1', y); l.setAttribute('y2', y);
       l.setAttribute('class', clase);
       svg.appendChild(l);
+      return l;
     };
-    const texto = function (x, y, contenido, ancla) {
-      const t = document.createElementNS(NS, 'text');
-      t.setAttribute('x', x); t.setAttribute('y', y);
-      t.setAttribute('text-anchor', ancla || 'start');
-      t.setAttribute('class', 'productividad__eje');
-      t.textContent = contenido;
-      svg.appendChild(t);
+    const texto = function (x, y, contenido, ancla, clase) {
+      const el = document.createElementNS(NS, 'text');
+      el.setAttribute('x', x); el.setAttribute('y', y);
+      el.setAttribute('text-anchor', ancla || 'start');
+      el.setAttribute('class', clase || 'productividad__eje');
+      el.textContent = contenido;
+      svg.appendChild(el);
+      return el;
     };
 
-    const base = alto - margenInf;
-    linea(base - tope * escala, 'productividad__guia');
-    texto(margenIzq - 6, base - tope * escala + 4, String(tope), 'end');
-    texto(margenIzq - 6, base + 4, '0', 'end');
+    /* Guías en el tope y en la mitad (si es entera); el cero es la base. */
+    [tope / 2, tope].forEach(function (v) {
+      if (v !== Math.round(v) || v === 0) return;
+      const y = base - v * escala;
+      linea(y, 'productividad__guia');
+      texto(margenIzq - 8, y + 4, cantidad(v), 'end');
+    });
+    texto(margenIzq - 8, base + 4, '0', 'end');
+    /* El promedio, detrás de las columnas: referencia, no dato. */
+    if (c.prom) linea(base - c.prom * escala, 'productividad__promedio');
 
     const aviso = elemento('div', 'productividad__tooltip');
     aviso.hidden = true;
 
     serie.forEach(function (punto, i) {
-      const x = margenIzq + i * ranura + (ranura - grosor) / 2;
+      const centro = margenIzq + (i + 0.5) * ranura;
+      const x = centro - grosor / 2;
       const g = document.createElementNS(NS, 'g');
       g.setAttribute('class', 'productividad__columna');
       g.setAttribute('tabindex', '0');
       g.setAttribute('aria-label', punto.texto + ': ' + punto.valor + (punto.valor === 1 ? ' ficha' : ' fichas'));
+      g.style.setProperty('--i', String(Math.min(i, 40)));
 
       /* El blanco del cursor es toda la ranura, no sólo la barra. */
       const zona = document.createElementNS(NS, 'rect');
@@ -545,16 +675,35 @@
       zona.setAttribute('class', 'productividad__zona');
       g.appendChild(zona);
 
+      let arriba = base;
       if (punto.valor > 0) {
         const h = Math.max(2, punto.valor * escala);
         const r = Math.min(4, grosor / 2, h);
         const y = base - h;
+        arriba = y;
         const barra = document.createElementNS(NS, 'path');
         /* Punta redondeada de 4 px, cuadrada en la base. */
         barra.setAttribute('d', 'M' + x + ',' + base + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y +
           'H' + (x + grosor - r) + 'Q' + (x + grosor) + ',' + y + ' ' + (x + grosor) + ',' + (y + r) + 'V' + base + 'Z');
         barra.setAttribute('class', 'productividad__barra');
         g.appendChild(barra);
+        if (conCifras) {
+          const cifra = document.createElementNS(NS, 'text');
+          cifra.setAttribute('x', centro); cifra.setAttribute('y', y - 6);
+          cifra.setAttribute('text-anchor', 'middle');
+          cifra.setAttribute('class', 'productividad__cifra');
+          cifra.textContent = cantidad(punto.valor);
+          g.appendChild(cifra);
+        }
+      } else {
+        /* Un día sin fichas se marca en la base: el ritmo de la semana se
+           sigue leyendo. */
+        const cero = document.createElementNS(NS, 'rect');
+        cero.setAttribute('x', x); cero.setAttribute('y', base - 3);
+        cero.setAttribute('width', grosor); cero.setAttribute('height', 3);
+        cero.setAttribute('rx', Math.min(1.5, grosor / 2));
+        cero.setAttribute('class', 'productividad__cero');
+        g.appendChild(cero);
       }
 
       const mostrar = function () {
@@ -563,7 +712,8 @@
         aviso.appendChild(document.createTextNode(punto.valor === 1 ? ' ficha · ' : ' fichas · '));
         aviso.appendChild(document.createTextNode(punto.texto));
         aviso.hidden = false;
-        aviso.style.left = ((margenIzq + (i + 0.5) * ranura) / ancho * 100) + '%';
+        aviso.style.left = (centro / ancho * 100) + '%';
+        aviso.style.top = Math.max(0, arriba - (conCifras && punto.valor > 0 ? 18 : 4)) + 'px';
         g.classList.add('is-activa');
       };
       const ocultar = function () { aviso.hidden = true; g.classList.remove('is-activa'); };
@@ -575,15 +725,30 @@
     });
 
     linea(base, 'productividad__base');
-    /* Los extremos del eje son los del período, aunque la primera semana
-       empiece antes. */
-    texto(margenIzq, alto - 6, fechaCorta(datos.periodo.desde, true));
-    if (datos.periodo.hasta !== datos.periodo.desde) texto(ancho, alto - 6, fechaCorta(datos.periodo.hasta, true), 'end');
 
+    /* Fechas del eje: la primera, y después cada lunes (por día) o cada
+       tantas semanas como quepan, sin que se pisen; la última si cabe. */
+    const separacion = Math.max(1, Math.ceil((angosto ? 50 : 60) / ranura));
+    let ultimaEtiqueta = -Infinity;
+    const etiquetar = function (i) {
+      const centro = margenIzq + (i + 0.5) * ranura;
+      /* «28 nov» mide unos 34 px: pegada al borde derecho, se alinea a él. */
+      if (centro + 18 > ancho) texto(ancho - margenDer, alto - 8, diaYMes(serie[i].clave), 'end');
+      else texto(centro, alto - 8, diaYMes(serie[i].clave), 'middle');
+      ultimaEtiqueta = i;
+    };
+    serie.forEach(function (punto, i) {
+      if (i - ultimaEtiqueta < separacion) return;
+      const lunes = c.porSemana || separacion === 1 || deIso(punto.clave).getDay() === 1;
+      if (i === 0 || lunes) etiquetar(i);
+    });
+    const ultimo = serie.length - 1;
+    if (ultimo > 0 && ultimo - ultimaEtiqueta >= separacion) etiquetar(ultimo);
+
+    contenedor.textContent = '';
     contenedor.appendChild(svg);
     contenedor.appendChild(aviso);
-    bloque.appendChild(contenedor);
-    destino.appendChild(bloque);
+    return ancho;
   }
 
   /* ---------------------------------------------------------
@@ -725,7 +890,7 @@
   }
 
   function pintarTabla(destino, datos) {
-    const bloque = elemento('section', 'productividad__bloque');
+    const bloque = elemento('section', 'productividad__panel productividad__bloque');
     const nombreGrupo = AGRUPACIONES[datos.agrupar];
     const cabeceraTabla = elemento('div', 'productividad__cabecera-tabla');
     const titulo = elemento('h3', 'reporte__subtitulo', 'Por ' + (nombreGrupo === 'EBS' ? nombreGrupo : nombreGrupo.toLowerCase()));
@@ -827,7 +992,7 @@
   }
 
   function pintarTerritorios(destino, datos) {
-    const bloque = elemento('section', 'productividad__bloque');
+    const bloque = elemento('section', 'productividad__panel productividad__bloque');
     const cabecera = elemento('div', 'productividad__cabecera-tabla');
     const titulo = elemento('h3', 'reporte__subtitulo', territorioEnTabla ? 'Por territorio' : 'Viviendas por territorio');
     cabecera.appendChild(titulo);
@@ -892,13 +1057,13 @@
   function pintar(datos) {
     const destino = $('productividadResultado');
     destino.innerHTML = '';
-    destino.appendChild(elemento('p', 'productividad__alcance', describirFiltros(datos)));
-    pintarCifras(destino, datos.totales);
+    /* Visible antes de pintar: el gráfico se mide con el ancho de su panel. */
+    destino.hidden = false;
+    pintarResumen(destino, datos);
     pintarGrafico(destino, datos);
     if (datos.agrupar === 'territorio') pintarTerritorios(destino, datos);
     else pintarTabla(destino, datos);
     crecerBarras = false;
-    destino.hidden = false;
     $('btnProductividadDescargar').hidden = false;
   }
 
