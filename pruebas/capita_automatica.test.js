@@ -160,6 +160,86 @@ verificar('el registro no deja fórmulas para Excel', a.celda('=cmd()') === '"\'
   verificar('sin nada pendiente no hace nada', (await correr(true)).length === 0);
   fs.rmSync(carpeta, { recursive: true, force: true });
 
+  console.log('\n=== 6. Con servidor: aquí se reenvía, allá se carga ===');
+  const aqui = fs.mkdtempSync(path.join(os.tmpdir(), 'capaqui-'));
+  const alla = fs.mkdtempSync(path.join(os.tmpdir(), 'capalla-'));
+  const RA = path.join(aqui, '_AUTOMATICO');
+  const RS = path.join(alla, '_AUTOMATICO');
+  const cfg = { carpeta: aqui, servidor: alla, remitentes: ['@eps.com'], caidaMaxima: 0.2, aumentoMaximo: 0.35 };
+  const dejar = function (donde, nombre, buffer, datos) {
+    fs.mkdirSync(path.join(RA, donde), { recursive: true });
+    fs.writeFileSync(path.join(RA, donde, nombre), buffer);
+    if (datos) fs.writeFileSync(path.join(RA, donde, nombre + '.datos.json'), JSON.stringify(datos));
+  };
+  const enviar = function (cargar, cuando) { return a.procesar(null, cfg, { cargar: cargar, ahora: cuando || ahora }); };
+
+  dejar('correo', 'a.xlsx', buena, deEps);
+  let error = null;
+  try { await enviar(true); } catch (e) { error = e; }
+  verificar('si no se llega al servidor, falla y no toca nada', error && /No se llega a la carpeta del servidor/.test(error.message) &&
+    fs.existsSync(path.join(RA, 'correo', 'a.xlsx')), error && error.message);
+
+  fs.mkdirSync(path.join(RS, 'entrada'), { recursive: true });
+  s = await enviar(false);
+  verificar('ensayo: dice que la enviaría y no escribe', s[0].resultado === 'se enviaría al servidor' &&
+    fs.readdirSync(path.join(RS, 'entrada')).length === 0 && fs.existsSync(path.join(RA, 'correo', 'a.xlsx')), JSON.stringify(s));
+  s = await enviar(true);
+  let llegaron = fs.readdirSync(path.join(RS, 'entrada'));
+  verificar('la archiva aquí y la deja en la entrada del servidor con su nombre, sin cargar nada', s[0].resultado === 'enviada al servidor' &&
+    fs.existsSync(path.join(aqui, 'SOS', 'SOS_2026-12.xlsx')) && llegaron.join() === 'SOS_2026-12.xlsx' &&
+    fs.readdirSync(path.join(RA, 'correo')).length === 0, JSON.stringify(s) + ' ' + llegaron.join());
+  verificar('la copia es idéntica a la archivada', fs.readFileSync(path.join(RS, 'entrada', 'SOS_2026-12.xlsx')).equals(fs.readFileSync(path.join(aqui, 'SOS', 'SOS_2026-12.xlsx'))));
+  verificar('allá el nombre dice el mes y la EAPB', a.determinarMes(['SOS_2026-12.xlsx'], '', '2026-12-10').mes === '2026-12' &&
+    a.reconocer('SOS_2026-12.xlsx', fs.readFileSync(path.join(RS, 'entrada', 'SOS_2026-12.xlsx'))) === 'SOS');
+  dejar('correo', 'b.xlsx', buena, deEps);
+  await enviar(true);
+  llegaron = fs.readdirSync(path.join(RS, 'entrada')).sort();
+  verificar('si la anterior sigue esperando allá, no se pisa: _2', llegaron.join() === 'SOS_2026-12.xlsx,SOS_2026-12_2.xlsx' &&
+    a.determinarMes(['SOS_2026-12_2.xlsx'], '', '2026-12-10').mes === '2026-12', llegaron.join());
+  verificar('nunca queda un .parcial', !llegaron.some(function (n) { return /parcial/.test(n); }));
+  dejar('correo', 'c.xlsx', buena, Object.assign({}, deEps, { remitente: 'x@otro.com' }));
+  s = await enviar(true);
+  verificar('lo que no pasa los controles de aquí no se envía: queda por revisar aquí', s[0].resultado === 'por revisar' &&
+    fs.readdirSync(path.join(RS, 'entrada')).length === 2);
+
+  /* Lo que hace la tarea de allá: mueve lo de la entrada y anota. */
+  fs.readdirSync(path.join(RS, 'entrada')).forEach(function (n) { fs.rmSync(path.join(RS, 'entrada', n)); });
+  fs.appendFileSync(path.join(RS, 'registro.csv'), '﻿fecha;resultado;archivo;detalle\r\n' +
+    a.celda('2026-12-10 09:10') + ';' + a.celda('cargada') + ';' + a.celda('SOS_2026-12.xlsx') + ';' + a.celda('SOS 2026-12: subsidiado 980') + '\r\n');
+  s = await enviar(true);
+  verificar('lo que cargó el servidor se trae y se avisa como «cargada»', s.length === 1 && s[0].resultado === 'cargada' &&
+    s[0].archivo === 'En el servidor: SOS_2026-12.xlsx', JSON.stringify(s));
+  fs.rmSync(path.join(RA, 'servidor_visto.json'));
+  verificar('la primera vez (sin nada visto) sólo toma nota: no repite la historia de allá', (await enviar(true)).length === 0);
+  fs.appendFileSync(path.join(RS, 'registro.csv'), a.celda('2026-12-10 09:40') + ';' + a.celda('por revisar') + ';' +
+    a.celda('SOS_2026-12_2.xlsx') + ';' + a.celda('SOS 2026-12: trae 10 personas y la vigente tiene 980 (-99 %).') + '\r\n');
+  s = await enviar(true);
+  verificar('lo nuevo del registro de allá se trae y se avisa', s.length === 1 && s[0].resultado === 'por revisar' &&
+    s[0].archivo === 'En el servidor: SOS_2026-12_2.xlsx' && /-99 %/.test(s[0].detalle), JSON.stringify(s));
+  verificar('y no se repite', (await enviar(true)).length === 0);
+  fs.writeFileSync(path.join(RS, 'ultima_falla.txt'), '﻿2026-12-10 No se pudieron procesar las bases: ERROR: sin base\r\n');
+  s = await enviar(true);
+  verificar('una falla de la tarea de allá se avisa una vez', s.length === 1 && s[0].archivo === 'La tarea del servidor' &&
+    /^No se pudieron procesar/.test(s[0].detalle) && (await enviar(true)).length === 0, JSON.stringify(s));
+  fs.writeFileSync(path.join(RS, 'entrada', 'AIC_2026-12.xlsx'), 'x');
+  fs.utimesSync(path.join(RS, 'entrada', 'AIC_2026-12.xlsx'), new Date(2026, 11, 10, 6, 0), new Date(2026, 11, 10, 6, 0));
+  s = await enviar(true);
+  verificar('una base que lleva horas esperando allá: la tarea de allá no corre, se avisa una vez al día',
+    s.length === 1 && /hora y media/.test(s[0].detalle) && (await enviar(true)).length === 0, JSON.stringify(s));
+  const registroAqui = fs.readFileSync(path.join(RA, 'registro.csv'), 'utf8');
+  verificar('el registro de aquí cuenta también lo de allá', /enviada al servidor/.test(registroAqui) && /En el servidor: SOS_2026-12_2/.test(registroAqui));
+  verificar('una configuración con servidor no pide baseEsperada', (function () {
+    const ruta = path.join(aqui, 'config.json');
+    fs.writeFileSync(ruta, JSON.stringify({ carpeta: aqui, servidor: alla }));
+    const sinNada = path.join(aqui, 'config_mala.json');
+    fs.writeFileSync(sinNada, JSON.stringify({ carpeta: aqui }));
+    let pide = false;
+    try { a.leerConfig(sinNada); } catch (e) { pide = /baseEsperada/.test(e.message); }
+    return a.leerConfig(ruta).servidor === alla && pide;
+  })());
+  fs.rmSync(aqui, { recursive: true, force: true });
+  fs.rmSync(alla, { recursive: true, force: true });
+
   console.log('\nPasadas: ' + pasadas + '   Fallidas: ' + fallidas);
   process.exit(fallidas > 0 ? 1 : 0);
 })().catch(function (e) { console.error(e); process.exit(1); });

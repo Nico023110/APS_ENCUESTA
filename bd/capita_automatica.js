@@ -36,6 +36,17 @@
    no es una base no se copia ni se anota. Cuenta lo bajado desde la fecha
    «desde» y de los sitios autorizados (Windows guarda de dónde vino cada
    descarga); lo de otro sitio queda por revisar.
+
+   SERVIDOR (configuración: servidor)
+   Desde la mudanza la base está en la máquina virtual y su PostgreSQL sólo
+   escucha dentro de ella. Con «servidor» (la carpeta compartida de allá, p.
+   ej. \\Prime.saludladera.gov.co\bases_eapb$) este equipo no se conecta a
+   ninguna base: reconoce, revisa lo que puede revisar sin ella (remitente,
+   sitio, que se pueda leer, el mes), la archiva aquí con su nombre y deja una
+   copia en _AUTOMATICO\entrada de allá. La misma tarea, corriendo en la
+   máquina virtual (bd/capita_servidor.ps1 la instala), hace los demás
+   controles contra su base y la carga. Lo que pasó allá (registro.csv,
+   ultima_falla.txt) se trae aquí y se avisa como lo de siempre.
    ========================================================================= */
 
 'use strict';
@@ -50,6 +61,9 @@ const { EAPB, REGIMENES } = require(path.join(__dirname, '..', 'api', '_poblacio
 
 const TAMANO_MAXIMO = 300 * 1024 * 1024;
 const ENTRADAS_MAXIMAS = 20;
+/* Una base que lleva más que esto en la entrada del servidor: la tarea de
+   allá no está corriendo. */
+const ESPERA_MAXIMA_SERVIDOR_MS = 90 * 60 * 1000;
 
 /* Columnas que sólo tiene la base de cada EAPB, juntas en una misma tabla. */
 const FIRMAS = {
@@ -322,6 +336,88 @@ function quitar(pendiente) {
   fs.rmSync(pendiente.ruta + '.datos.json', { force: true });
 }
 
+/* ---------- Servidor (máquina virtual) ---------- */
+
+/** La carpeta de entrada del servidor. Si no se llega, no se toca nada. */
+function entradaDelServidor(servidor) {
+  const entrada = path.join(servidor, '_AUTOMATICO', 'entrada');
+  if (!fs.existsSync(entrada)) {
+    throw new Error('No se llega a la carpeta del servidor (' + servidor + '). Revise que la máquina virtual esté encendida y que ' +
+      'la carpeta compartida exista. Las bases quedan aquí esperando.');
+  }
+  return entrada;
+}
+
+/* Copia el archivo ya archivado (con su nombre: EAPB_AAAA-MM…) a la entrada
+   del servidor. Se escribe como .parcial y después se renombra, para que la
+   tarea de allá nunca tome uno a medio copiar. */
+function enviarAlServidor(entrada, ruta, ahora) {
+  const extension = path.extname(ruta);
+  const raiz = path.basename(ruta, extension);
+  let nombre = raiz + extension;
+  for (let n = 2; fs.existsSync(path.join(entrada, nombre)); n++) nombre = raiz + '_' + n + extension;
+  const final = path.join(entrada, nombre);
+  const parcial = final + '.parcial';
+  fs.copyFileSync(ruta, parcial);
+  fs.utimesSync(parcial, ahora, ahora);
+  fs.renameSync(parcial, final);
+  return nombre;
+}
+
+/* Lee un registro.csv (el de celda()): fecha;resultado;archivo;detalle. */
+function filasDelRegistro(texto) {
+  return texto.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(function (linea) {
+    const partes = linea.replace(/^"|"$/g, '').split('";"').map(function (p) { return p.replace(/""/g, '"').replace(/^'(?=[=+\-@])/, ''); });
+    return partes.length === 4 ? { fecha: partes[0], resultado: partes[1], archivo: partes[2], detalle: partes[3] } : null;
+  }).filter(function (fila) { return fila && fila.fecha !== 'fecha'; });
+}
+
+/**
+ * Lo que pasó en el servidor desde la última vez: lo nuevo de su registro, su
+ * última falla y las bases que se quedan esperando en su entrada. La primera
+ * vez sólo toma nota de dónde va (no repite la historia).
+ * @returns {{resultado:string, archivo:string, detalle:string}[]}
+ */
+function novedadesDelServidor(local, servidor, ahora, guardar) {
+  const rutaEstado = path.join(local, 'servidor_visto.json');
+  const remoto = path.join(servidor, '_AUTOMATICO');
+  const estado = fs.existsSync(rutaEstado) ? JSON.parse(fs.readFileSync(rutaEstado, 'utf8')) : null;
+  const nuevo = Object.assign({ registro: 0, falla: '', esperando: '' }, estado || {});
+  const salida = [];
+
+  const registro = path.join(remoto, 'registro.csv');
+  const texto = fs.existsSync(registro) ? fs.readFileSync(registro) : Buffer.alloc(0);
+  if (estado) {
+    const desde = texto.length >= nuevo.registro ? nuevo.registro : 0;
+    filasDelRegistro(texto.subarray(desde).toString('utf8')).forEach(function (fila) {
+      salida.push({ resultado: fila.resultado, archivo: 'En el servidor: ' + fila.archivo, detalle: fila.detalle });
+    });
+  }
+  nuevo.registro = texto.length;
+
+  const rutaFalla = path.join(remoto, 'ultima_falla.txt');
+  const falla = fs.existsSync(rutaFalla) ? fs.readFileSync(rutaFalla, 'utf8').replace(/^\uFEFF/, '').trim() : '';
+  const ayer = fechaLocal(new Date(ahora.getTime() - 86400000));
+  if (falla && falla !== nuevo.falla && falla.slice(0, 10) >= ayer) {
+    salida.push({ resultado: 'por revisar', archivo: 'La tarea del servidor', detalle: falla.slice(11) || falla });
+  }
+  nuevo.falla = falla;
+
+  const entrada = path.join(remoto, 'entrada');
+  const esperando = (fs.existsSync(entrada) ? fs.readdirSync(entrada) : []).filter(function (n) {
+    return formatoDe(n) && ahora - fs.statSync(path.join(entrada, n)).mtimeMs > ESPERA_MAXIMA_SERVIDOR_MS;
+  });
+  const hoy = fechaLocal(ahora);
+  if (esperando.length && nuevo.esperando !== hoy) {
+    salida.push({ resultado: 'por revisar', archivo: 'La tarea del servidor', detalle: (esperando.length === 1 ? 'Una base lleva' : esperando.length + ' bases llevan') +
+      ' más de hora y media esperando en la máquina virtual: revise allá la tarea «Encuesta APS - poblacion capitada».' });
+    nuevo.esperando = hoy;
+  }
+
+  if (guardar) fs.writeFileSync(rutaEstado, JSON.stringify(nuevo));
+  return salida;
+}
+
 /* ---------- Proceso ---------- */
 
 /**
@@ -392,8 +488,8 @@ function resumenDe(base) {
 }
 
 /**
- * @param {object} cliente pg conectado
- * @param {object} config carpeta, remitentes, caidaMaxima, aumentoMaximo
+ * @param {object|null} cliente pg conectado; null con config.servidor
+ * @param {object} config carpeta, remitentes, caidaMaxima, aumentoMaximo, servidor
  * @param {{cargar:boolean, ahora?:Date}} opciones
  * @returns {Promise<{resultado:string, archivo:string, detalle:string}[]>}
  */
@@ -403,6 +499,8 @@ async function procesar(cliente, config, opciones) {
   const raiz = path.join(config.carpeta, '_AUTOMATICO');
   const revisar = path.join(raiz, 'por_revisar');
   ['correo', 'entrada', 'por_revisar'].forEach(function (c) { fs.mkdirSync(path.join(raiz, c), { recursive: true }); });
+  /* Con servidor: antes de mirar nada, que se llegue a él. */
+  const entradaServidor = config.servidor ? entradaDelServidor(config.servidor) : null;
 
   const archivoVistos = path.join(raiz, 'vistos_descargas.txt');
   const vistos = new Set(fs.existsSync(archivoVistos) ? fs.readFileSync(archivoVistos, 'utf8').split(/\r?\n/) : []);
@@ -413,7 +511,8 @@ async function procesar(cliente, config, opciones) {
 
   const salida = [];
   for (const p of lista) {
-    const vigentes = await leerVigentes(cliente);
+    /* Sin base aquí: los controles contra la vigente los hace el servidor. */
+    const vigentes = cliente ? await leerVigentes(cliente) : [];
     const decisiones = decidir(p, vigentes, config, mesActual);
     const anotar = function (resultado, detalle) { salida.push({ resultado: resultado, archivo: p.nombre, detalle: detalle }); };
     const aRevisar = [];
@@ -426,8 +525,16 @@ async function procesar(cliente, config, opciones) {
     }
 
     for (const d of decisiones) {
-      if (d.accion === 'cargar' && !opciones.cargar) { anotar('se cargaría', resumenDe(d.base)); continue; }
-      if (d.accion === 'cargar') {
+      if (d.accion === 'cargar' && !opciones.cargar) { anotar(entradaServidor ? 'se enviaría al servidor' : 'se cargaría', resumenDe(d.base)); continue; }
+      if (d.accion === 'cargar' && entradaServidor) {
+        try {
+          const ruta = archivar(config.carpeta, d.base, d.base.buffer, ahora);
+          enviarAlServidor(entradaServidor, ruta, ahora);
+          anotar('enviada al servidor', resumenDe(d.base));
+        } catch (error) {
+          aRevisar.push(d.base.eapb + ' ' + d.base.mes + ': no se pudo enviar al servidor (' + error.message + ').');
+        }
+      } else if (d.accion === 'cargar') {
         try {
           /* Primero el archivo, con su nombre: es lo que queda como fuente. */
           const ruta = archivar(config.carpeta, d.base, d.base.buffer, ahora);
@@ -457,6 +564,7 @@ async function procesar(cliente, config, opciones) {
     if (p.origen === 'descargas') fs.appendFileSync(archivoVistos, p.clave + '\r\n');
     else quitar(p);
   }
+  if (entradaServidor) salida.push(...novedadesDelServidor(raiz, config.servidor, ahora, opciones.cargar));
   if (opciones.cargar && salida.length) registrar(path.join(raiz, 'registro.csv'), salida, ahora);
   return salida;
 }
@@ -479,13 +587,21 @@ function registrar(ruta, salida, ahora) {
 function leerConfig(ruta) {
   const c = JSON.parse(fs.readFileSync(ruta, 'utf8').replace(/^﻿/, ''));
   if (!c.carpeta || !fs.existsSync(c.carpeta)) throw new Error('La carpeta de la configuración no existe.');
-  if (!c.baseEsperada) throw new Error('Falta baseEsperada en la configuración.');
+  if (!c.baseEsperada && !c.servidor) throw new Error('Falta baseEsperada (o servidor) en la configuración.');
   return Object.assign({ remitentes: [], caidaMaxima: 0.2, aumentoMaximo: 0.35 }, c);
 }
 
 async function principal() {
   const i = process.argv.indexOf('--config');
   const config = leerConfig(i >= 0 ? process.argv[i + 1] : path.join(__dirname, 'capita_automatica.local.json'));
+  const cargar = process.argv.indexOf('--cargar') >= 0;
+  if (config.servidor) {
+    /* La base está en el servidor: aquí no se conecta a ninguna. */
+    const salida = await procesar(null, config, { cargar: cargar });
+    salida.forEach(function (s) { console.log('[' + s.resultado + '] ' + s.archivo + ' — ' + s.detalle); });
+    if (!salida.length) console.log('Nada pendiente.');
+    return;
+  }
   require('dotenv').config({ path: [path.join(__dirname, '..', '.env.local'), path.join(__dirname, '..', '.env')], quiet: true });
   const { Client } = require('pg');
   const { opcionesConexion } = require(path.join(__dirname, '..', 'api', '_db.js'));
@@ -500,7 +616,7 @@ async function principal() {
   const cliente = new Client(opcionesConexion(cadena));
   await cliente.connect();
   try {
-    const salida = await procesar(cliente, config, { cargar: process.argv.indexOf('--cargar') >= 0 });
+    const salida = await procesar(cliente, config, { cargar: cargar });
     salida.forEach(function (s) { console.log('[' + s.resultado + '] ' + s.archivo + ' — ' + s.detalle); });
     if (!salida.length) console.log('Nada pendiente.');
   } finally {
@@ -517,4 +633,4 @@ if (require.main === module) {
 }
 
 module.exports = { reconocer, desempacar, mesDeTexto, determinarMes, regimenDelNombre, remitenteAutorizado,
-  motivosParaRevisar, archivar, procesar, sitioDeDescarga, mesAnterior, celda, EAPB };
+  motivosParaRevisar, archivar, procesar, sitioDeDescarga, mesAnterior, celda, filasDelRegistro, novedadesDelServidor, leerConfig, EAPB };

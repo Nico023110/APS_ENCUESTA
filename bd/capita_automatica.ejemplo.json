@@ -1,6 +1,7 @@
 {
   "carpeta": "C:\\Users\\USUARIO\\Desktop\\BASES_POBLACION_EAPB",
-  "baseEsperada": "host-de-la-base/nombre",
+  "servidor": "\\\\Prime.saludladera.gov.co\\bases_eapb$",
+  "baseEsperada": "host-de-la-base/nombre (sólo sin servidor)",
   "cuenta": "usuario@entidad.gov.co",
   "remitentes": [
     "persona@eps.com",
