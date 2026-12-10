@@ -2579,6 +2579,10 @@ function renderizarFichasEnCurso() {
     return;
   }
 
+  /* Las guardadas, para reconocer las copias que dejó el cambio de código al
+     elegir el EBS (captura_local.js, codigoYaGuardadoDe). */
+  const guardadas = typeof codigoYaGuardadoDe === 'function' ? obtenerEncuestasParaMostrar() : [];
+
   lista.innerHTML = fichas.map(function (borrador) {
     const datos = borrador.datos || {};
     const familias = Array.isArray(datos.familias) ? datos.familias : [];
@@ -2592,23 +2596,32 @@ function renderizarFichasEnCurso() {
       : 'Sin familias todavía';
     const esCorreccion = Boolean(borrador.correccion && borrador.correccion.id);
     const clave = escaparHtml(borrador.clave);
+    /* Decía «No está en la base: complétela», y completarla repetía la visita. */
+    const yaGuardada = esCorreccion || typeof codigoYaGuardadoDe !== 'function' ? null : codigoYaGuardadoDe(borrador, guardadas);
+    const continuar = '<button type="button" class="btn ' + (yaGuardada ? 'acciones-ficha__boton' : 'acciones-ficha__destacada') +
+      '" data-continuar="' + clave + '"><i class="ph ph-arrow-right" aria-hidden="true"></i>Continuar</button>';
+    const descartar = '<button type="button" class="btn ' + (yaGuardada ? 'acciones-ficha__destacada' : 'acciones-ficha__boton') +
+      '" data-descartar-en-curso="' + clave + '"><i class="ph ph-trash" aria-hidden="true"></i>Descartar</button>';
 
     return (
       '<li class="en-curso__ficha">' +
         '<div class="en-curso__datos">' +
           '<p class="en-curso__codigo">' +
-            '<span class="badge badge--warning">' + (esCorreccion ? 'Corrección sin terminar' : 'Sin terminar') + '</span>' +
+            '<span class="badge ' + (yaGuardada ? 'badge--info' : 'badge--warning') + '">' +
+              (esCorreccion ? 'Corrección sin terminar' : yaGuardada ? 'Posible copia' : 'Sin terminar') + '</span>' +
             (borrador.codigoFicha ? '<span class="mono">' + escaparHtml(borrador.codigoFicha) + '</span>' : '') +
           '</p>' +
           (lugar ? '<p class="en-curso__lugar">' + escaparHtml(lugar) + '</p>' : '') +
           '<p class="en-curso__meta">' + escaparHtml(contenido) + ' · guardada en este equipo ' +
-            escaparHtml(textoCuando(borrador.guardadoEn)) + '. No está en la base: complétela y pulse «Guardar todo».</p>' +
+            escaparHtml(textoCuando(borrador.guardadoEn)) + '. ' +
+            (yaGuardada
+              ? 'Ya hay en la base una ficha con este mismo número: <span class="mono">' + escaparHtml(yaGuardada) +
+                '</span>. Si es la misma familia, esta es una copia de antes de elegir el EBS: descártela. ' +
+                'Si es otra familia, continúela.'
+              : 'No está en la base: complétela y pulse «Guardar todo».') + '</p>' +
         '</div>' +
         '<div class="en-curso__acciones">' +
-          '<button type="button" class="btn acciones-ficha__destacada" data-continuar="' + clave + '">' +
-            '<i class="ph ph-arrow-right" aria-hidden="true"></i>Continuar</button>' +
-          '<button type="button" class="btn acciones-ficha__boton" data-descartar-en-curso="' + clave + '">' +
-            '<i class="ph ph-trash" aria-hidden="true"></i>Descartar</button>' +
+          (yaGuardada ? descartar + continuar : continuar + descartar) +
         '</div>' +
       '</li>'
     );

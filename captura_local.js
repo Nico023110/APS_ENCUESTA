@@ -194,9 +194,24 @@ function actualizarCodigoPorEquipo() {
   const campo = document.getElementById('codigoFicha');
   if (!campo || !codigoEnCurso || campo.value !== codigoEnCurso.codigo) return;
 
+  const anterior = codigoEnCurso.codigo;
   const codigo = componerCodigoFicha(codigoEnCurso.consecutivo, codigoEnCurso.fecha);
   codigoEnCurso.codigo = codigo;
   campo.value = codigo;
+  if (codigo !== anterior) pasarAlCodigoNuevo(anterior, codigo);
+}
+
+/**
+ * La ficha que nombra un código generado, sin el equipo: municipio,
+ * dispositivo, consecutivo y fecha. El equipo es la única parte que cambia
+ * mientras la ficha está en pantalla (actualizarCodigoPorEquipo); las demás
+ * quedan fijas al empezarla. null si el código no lo generó la aplicación
+ * («CF001» digitado a mano).
+ */
+function identidadDeCodigo(codigo) {
+  const partes = String(codigo || '').split('-');
+  if (partes.length !== 5 || !/^\d{4,}$/.test(partes[3]) || !/^\d{8}$/.test(partes[4])) return null;
+  return [partes[0], partes[2], partes[3], partes[4]].join('-');
 }
 
 /**
@@ -440,6 +455,52 @@ function olvidarEnCurso(clave) {
   const lista = leerFichasEnCurso();
   const quedan = lista.filter(function (b) { return claveDeBorrador(b) !== clave; });
   if (quedan.length !== lista.length) escribirPrivado(claveEnCurso(), JSON.stringify(quedan));
+}
+
+/**
+ * El código de la ficha en pantalla cambió con el equipo (ítem 10): lo que ya
+ * se había guardado de ella en el dispositivo pasa al código nuevo.
+ *
+ * Antes se quedaba con el anterior. Quien apoya a otro EBS empieza la ficha
+ * sin equipo («SINEQ») y lo elige después; si para entonces ya se había
+ * guardado el avance, la lista de fichas sin terminar conservaba esa copia con
+ * el código viejo. Al guardar la ficha sólo salía la del código nuevo, y la
+ * copia seguía en el historial como «sin terminar · no está en la base».
+ * Completarla registraba la misma visita otra vez (diciembre de 2026).
+ */
+function pasarAlCodigoNuevo(anterior, nuevo) {
+  if (typeof BOVEDA === 'undefined' || !BOVEDA.abierta()) return;
+  const renombrar = function (borrador) {
+    if (!borrador || (borrador.correccion && borrador.correccion.id) || borrador.codigoFicha !== anterior) return false;
+    borrador.codigoFicha = nuevo;
+    if (borrador.datos) borrador.datos.codigoFicha = nuevo;
+    return true;
+  };
+
+  const lista = leerFichasEnCurso();
+  let cambio = false;
+  lista.forEach(function (borrador) { if (renombrar(borrador)) cambio = true; });
+  if (cambio) escribirPrivado(claveEnCurso(), JSON.stringify(lista));
+
+  const actual = leerBorrador();
+  if (renombrar(actual)) escribirPrivado(claveBorrador(), JSON.stringify(actual));
+}
+
+/**
+ * Las copias que dejó el error de arriba siguen en los dispositivos que lo
+ * tuvieron. Una ficha sin terminar con el mismo municipio, dispositivo,
+ * consecutivo y fecha que una ficha ya guardada, pero con otro equipo en el
+ * código, es esa copia: devuelve el código con que quedó guardada, o null.
+ * Las correcciones no cuentan: se reconocen por la ficha que corrigen.
+ */
+function codigoYaGuardadoDe(borrador, guardadas) {
+  if (!borrador || (borrador.correccion && borrador.correccion.id)) return null;
+  const identidad = identidadDeCodigo(borrador.codigoFicha);
+  if (!identidad) return null;
+  const otra = (guardadas || []).find(function (e) {
+    return e && e.codigoFicha && e.codigoFicha !== borrador.codigoFicha && identidadDeCodigo(e.codigoFicha) === identidad;
+  });
+  return otra ? otra.codigoFicha : null;
 }
 
 /** Las fichas sin terminar de este usuario en este dispositivo, la más reciente primero. */

@@ -814,6 +814,83 @@ function colisionDeCodigoDeFicha(existente, cuerpo, usuario) {
   };
 }
 
+/* Una misma visita no se registra dos veces desde el mismo celular (RN-015).
+
+   El código distingue las fichas, no las visitas: una ficha con otro código
+   puede traer la misma visita. Así se repitieron en noviembre y diciembre de
+   2026 visitas ya guardadas. Quedaba en el celular una copia «sin terminar»
+   con el código de antes de elegir el EBS (captura_local.js,
+   pasarAlCodigoNuevo); el historial decía que no estaba en la base, y al
+   completarla se registraba otra vez. Ya no se crean esas copias, pero
+   quedan en los celulares que tuvieron el error.
+
+   Es esa copia si coinciden cuatro cosas con una ficha ya guardada:
+     - el mismo celular (la tercera parte del código generado, RN-015);
+     - el mismo responsable;
+     - la misma fecha de caracterización (ítem 16);
+     - al menos una persona en común, por número de documento, como cruza
+       _antecedentes.js.
+
+   No se mira más allá del mismo celular. Que una familia vuelva a
+   caracterizarse es una visita más (RN-230, CF002), y así lo usan otros
+   flujos. Agregar a alguien que faltaba se hace sobre la ficha guardada, con
+   «Completar integrantes» (RN-051).
+
+   Devuelve la ficha que ya la tiene y la persona que coincide, o null. */
+const CODIGO_GENERADO = /^\d{5}-[A-Z0-9]+-([A-Z0-9]{4})-\d{4,}-\d{8}$/;
+
+async function visitaYaRegistrada(cliente, cuerpo, funcionarioId) {
+  const fecha = texto(cuerpo.fechaDiligenciamiento);
+  const generado = CODIGO_GENERADO.exec(texto(cuerpo.codigoFicha) || '');
+  if (!generado || !funcionarioId || !fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;
+  const celular = generado[1];
+
+  const personas = [];
+  (Array.isArray(cuerpo.familias) ? cuerpo.familias : []).forEach(function (familia, fi) {
+    (Array.isArray(familia && familia.integrantes) ? familia.integrantes : []).forEach(function (integrante, ii) {
+      const numero = texto(integrante && integrante.numeroId);
+      if (numero) personas.push({ numero: numero.toUpperCase(), ruta: 'familias[' + fi + '].integrantes[' + ii + '].numeroId' });
+    });
+  });
+  if (personas.length === 0) return null;
+
+  const r = await cliente.query(`
+    SELECT f.codigo, upper(p.numero_id) AS numero
+      FROM aps.ficha f
+      JOIN aps.familia_ficha ff ON ff.ficha_id = f.id
+      JOIN aps.integrante i     ON i.familia_ficha_id = ff.id
+      JOIN aps.persona p        ON p.id = i.persona_id
+     WHERE f.responsable_id = $1
+       AND f.fecha_diligenciamiento = $2::date
+       AND upper(p.numero_id) = ANY($3::text[])
+       AND f.codigo ~ '^[0-9]{5}-[A-Z0-9]+-[A-Z0-9]{4}-[0-9]{4,}-[0-9]{8}$'
+       AND split_part(f.codigo, '-', 3) = $4
+     ORDER BY f.capturada_en, f.id
+     LIMIT 1
+  `, [funcionarioId, fecha, personas.map(function (p) { return p.numero; }), celular]);
+  const fila = r.rows[0];
+  if (!fila) return null;
+
+  const persona = personas.find(function (p) { return p.numero === fila.numero; }) || personas[0];
+  return { codigo: fila.codigo, fecha: fecha, numero: persona.numero, ruta: persona.ruta };
+}
+
+function respuestaDeVisitaRepetida(repetida) {
+  const mensaje = 'Esta visita ya está registrada en la base: la ficha ' + repetida.codigo + ' tiene la caracterización del ' +
+    repetida.fecha + ' de la persona con documento ' + repetida.numero + '. No se guardó otra vez, para no repetirla. ' +
+    'Si es la misma familia, descarte esta ficha. Si a la ficha ' + repetida.codigo + ' le falta algo, corríjala desde el Historial.';
+  return {
+    error: mensaje,
+    codigo: 'visita_repetida',
+    fichaRegistrada: repetida.codigo,
+    total: 1,
+    bloqueos: [{
+      codigo: 'RN-015', ruta: repetida.ruta, campo: 'numeroId', severidad: 'bloqueo', mensaje: mensaje, recibido: repetida.numero
+    }],
+    advertencias: []
+  };
+}
+
 function fijarFirma(cuerpo, firma) {
   cuerpo.equipoSaludId = firma.equipoCodigo;
   cuerpo.responsableTipoId = firma.tipoId;
@@ -1233,6 +1310,15 @@ module.exports = async (req, res) => {
     if (completarIntegrantes && !existente) {
       return res.status(400).json({ error: 'Sólo se pueden completar los integrantes de una ficha ya guardada.',
         codigo: 'sin_ficha' });
+    }
+
+    /* RN-015: una ficha nueva no puede repetir una visita ya registrada. */
+    if (!existente) {
+      const repetida = await visitaYaRegistrada(cliente, req.body, usuario.funcionarioId);
+      if (repetida) {
+        console.error('  Ficha rechazada: ' + texto(req.body.codigoFicha) + ' repite la visita de ' + repetida.codigo);
+        return res.status(409).json(respuestaDeVisitaRepetida(repetida));
+      }
     }
 
     /* La ficha tal como está en la base: de ella salen lo registrado del plan
