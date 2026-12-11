@@ -2628,6 +2628,27 @@ button.atencion__fila:focus-visible {
 }
 .modal-confirmar__alterna[hidden] { display: none; }
 
+/* EBS de la visita (app.js, revisarEquipoDeLaVisita). Con pocos EBS, un botón
+   grande por cada uno: se elige con un toque en el celular. Con muchos, la
+   lista de siempre. No hay «×»: sin EBS no se empieza la ficha. */
+.modal-equipo__mensaje { margin: 0 0 var(--s-4); color: var(--ink-600); }
+.modal-equipo__opciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: var(--s-2);
+  margin-bottom: var(--s-4);
+}
+.btn.modal-equipo__opcion {
+  min-height: 52px;
+  border-radius: var(--r-control);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: var(--ink-900);
+}
+.modal-equipo__campo { margin-bottom: var(--s-4); }
+.modal-equipo .form-actions .btn[hidden] { display: none; }
+
 /* ================= TABLES ================= */
 .table-wrapper { overflow-x: auto; }
 

@@ -1894,6 +1894,8 @@ function cambiarVista(nombreVista) {
     renderizarHistorial();
     refrescarFichasDelServidor().then(renderizarHistorial);
   }
+  /* Ítem 10 obligatorio con varios EBS: se pide al entrar al formulario. */
+  if (typeof programarRevisionDeEquipo === 'function') programarRevisionDeEquipo();
 }
 
 /* El indicador azul de las pestañas es un solo elemento que se desliza
@@ -5794,6 +5796,202 @@ function reiniciarEstadoFormulario() {
      pantalla es el punto de partida del borrador automático. */
   asignarCodigoFicha();
   marcarFormularioLimpio();
+  programarRevisionDeEquipo();
+}
+
+/* ---------------------------------------------------------
+   Ítem 10 obligatorio para quien trabaja en varios EBS
+   Su principal y los que apoya, cualquier EBS (enfoque diferencial) o los de
+   su zona (coordinación): el formulario se abría con el ítem 10 vacío, y el
+   código de la ficha nacía con «SINEQ» (sin equipo). Si la ficha se dejaba
+   para después antes de elegirlo, quedaba así para siempre y dejaba copias
+   (diciembre de 2026). Ahora se pide antes de diligenciar nada, en un diálogo
+   que no se cierra sin elegir: al abrir una ficha en blanco, al retomar una
+   sin terminar que no lo tiene y si alguien lo vuelve a dejar vacío.
+   --------------------------------------------------------- */
+
+/* Hasta este número, un botón por EBS (un toque); con más, una lista. */
+const MAXIMO_BOTONES_EQUIPO = 6;
+let revisionDeEquipoProgramada = false;
+
+/** El ítem 10 si la persona lo elige y todavía está vacío; null si no. */
+function equipoPorElegir() {
+  if (typeof SESION === 'undefined' || !SESION.usuario) return null;
+  const usuario = SESION.usuario();
+  if (!usuario || usuario.nivel === 'administrador') return null;
+  if (typeof encuestaEnCorreccion !== 'undefined' && encuestaEnCorreccion) return null;
+  const control = document.querySelector('#encuestaForm [name="equipoSaludId"]');
+  if (!control || control.disabled) return null;
+  const loElige = control.tagName === 'SELECT' ? !control.classList.contains('is-sesion') : !control.readOnly;
+  return loElige && String(control.value || '').trim() === '' ? control : null;
+}
+
+/* Se revisa al terminar lo que esté pasando: al retomar una ficha, el
+   formulario se limpia y se vuelve a llenar en el mismo paso, y en medio el
+   ítem 10 está vacío sin que falte. */
+function programarRevisionDeEquipo() {
+  if (revisionDeEquipoProgramada) return;
+  revisionDeEquipoProgramada = true;
+  setTimeout(function () {
+    revisionDeEquipoProgramada = false;
+    revisarEquipoDeLaVisita();
+  }, 0);
+}
+
+function revisarEquipoDeLaVisita() {
+  const modal = document.getElementById('modalEquipoVisita');
+  if (!modal) return;
+  const control = equipoPorElegir();
+  const vista = document.getElementById('view-nueva');
+  const bloqueo = document.getElementById('bloqueoSesion');
+  const pedir = Boolean(control) &&
+    Boolean(vista && vista.classList.contains('is-active')) &&
+    (typeof BOVEDA === 'undefined' || !BOVEDA.abierta || BOVEDA.abierta()) &&
+    !(bloqueo && !bloqueo.hidden) &&
+    obtenerConsentimiento() !== 'no';
+  if (pedir) abrirModalEquipo(control);
+  else if (!modal.hidden) modal.hidden = true;
+}
+
+function opcionesDeEquipo(control) {
+  if (control.tagName !== 'SELECT') return [];
+  return Array.prototype.map.call(control.options, function (opcion) { return opcion.value; }).filter(Boolean);
+}
+
+function abrirModalEquipo(control) {
+  const modal = document.getElementById('modalEquipoVisita');
+  const eleccion = document.getElementById('modalEquipoVisitaEleccion');
+  const continuar = document.getElementById('btnEquipoVisitaElegir');
+  const opciones = opcionesDeEquipo(control);
+  const escrito = control.tagName !== 'SELECT' || opciones.length === 0;
+  const firma = (escrito ? 'texto' : opciones.join(','));
+  const aviso = document.getElementById('avisoBorrador');
+  const retomada = Boolean(aviso && !aviso.hidden);
+
+  document.getElementById('modalEquipoVisitaMensaje').textContent = retomada
+    ? 'Esta ficha sin terminar no tiene EBS. Elija el de la visita para continuar: va en el código de la ficha.'
+    : 'Usted trabaja en varios EBS. Elija el de esta visita antes de empezar: va en el código de la ficha y no se ' +
+      'puede dejar para después.';
+
+  if (!modal.hidden && eleccion.dataset.firma === firma) return;
+  eleccion.dataset.firma = firma;
+  eleccion.textContent = '';
+  continuar.hidden = true;
+  continuar.disabled = true;
+
+  if (!escrito && opciones.length <= MAXIMO_BOTONES_EQUIPO) {
+    eleccion.className = 'modal-equipo__opciones';
+    opciones.forEach(function (codigo) {
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.className = 'btn btn--ghost modal-equipo__opcion';
+      boton.dataset.equipo = codigo;
+      boton.textContent = codigo;
+      eleccion.appendChild(boton);
+    });
+  } else {
+    eleccion.className = 'field modal-equipo__campo';
+    const etiqueta = document.createElement('label');
+    etiqueta.htmlFor = 'modalEquipoVisitaValor';
+    etiqueta.textContent = 'EBS de esta visita *';
+    let campo;
+    if (escrito) {
+      campo = document.createElement('input');
+      campo.type = 'text';
+      campo.setAttribute('list', 'listaEquiposEbs');
+      campo.setAttribute('autocomplete', 'off');
+      campo.placeholder = 'Ej. EBS001';
+    } else {
+      campo = document.createElement('select');
+      const vacia = document.createElement('option');
+      vacia.value = '';
+      vacia.textContent = 'Elija el EBS…';
+      campo.appendChild(vacia);
+      opciones.forEach(function (codigo) {
+        const opcion = document.createElement('option');
+        opcion.value = codigo;
+        opcion.textContent = codigo;
+        campo.appendChild(opcion);
+      });
+    }
+    campo.id = 'modalEquipoVisitaValor';
+    eleccion.appendChild(etiqueta);
+    eleccion.appendChild(campo);
+    continuar.hidden = false;
+  }
+
+  const estabaCerrado = modal.hidden;
+  modal.hidden = false;
+  if (estabaCerrado) {
+    const primero = eleccion.querySelector('button, select, input');
+    if (primero) primero.focus();
+  }
+}
+
+/* Lo escrito a mano: en mayúscula y sin espacios, como el ítem 10 (ficha técnica). */
+function equipoEscritoEnModal() {
+  const campo = document.getElementById('modalEquipoVisitaValor');
+  return campo ? String(campo.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+}
+
+function aplicarEquipoElegido(codigo) {
+  const control = equipoPorElegir();
+  const valor = String(codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!control) {
+    revisarEquipoDeLaVisita();
+    return;
+  }
+  if (!valor || (control.tagName === 'SELECT' && opcionesDeEquipo(control).indexOf(valor) === -1)) return;
+  control.value = valor;
+  /* Como si lo hubiera elegido en el ítem 10: el código de la ficha, el plan
+     y el borrador lo siguen. */
+  control.dispatchEvent(new Event('input', { bubbles: true }));
+  control.dispatchEvent(new Event('change', { bubbles: true }));
+  document.getElementById('modalEquipoVisita').hidden = true;
+  mostrarAvisoBreve('EBS de esta visita: ' + valor + '.', 'success');
+}
+
+function inicializarEquipoDeLaVisita() {
+  const modal = document.getElementById('modalEquipoVisita');
+  if (!modal) return;
+  modal.addEventListener('click', function (evento) {
+    const opcion = evento.target.closest('[data-equipo]');
+    if (opcion) aplicarEquipoElegido(opcion.dataset.equipo);
+  });
+  const valorElegido = function () {
+    const campo = document.getElementById('modalEquipoVisitaValor');
+    return campo && campo.tagName === 'SELECT' ? campo.value : equipoEscritoEnModal();
+  };
+  modal.addEventListener('input', function () {
+    document.getElementById('btnEquipoVisitaElegir').disabled = valorElegido() === '';
+  });
+  modal.addEventListener('change', function () {
+    document.getElementById('btnEquipoVisitaElegir').disabled = valorElegido() === '';
+  });
+  modal.addEventListener('keydown', function (evento) {
+    if (evento.key === 'Enter' && evento.target.id === 'modalEquipoVisitaValor' && valorElegido() !== '') {
+      evento.preventDefault();
+      aplicarEquipoElegido(valorElegido());
+    }
+  });
+  document.getElementById('btnEquipoVisitaElegir').addEventListener('click', function () {
+    aplicarEquipoElegido(valorElegido());
+  });
+  /* La única otra salida es no estar en el formulario; al volver, se pide otra vez. */
+  document.getElementById('btnEquipoVisitaSalir').addEventListener('click', function () {
+    modal.hidden = true;
+    cambiarVista('inicio');
+  });
+
+  /* Si alguien vuelve a dejar vacío el ítem 10. */
+  const formulario = document.getElementById('encuestaForm');
+  if (formulario) {
+    formulario.addEventListener('change', function (evento) {
+      if (evento.target && evento.target.name === 'equipoSaludId') programarRevisionDeEquipo();
+    });
+  }
+  /* Con la contraseña puesta o tras desbloquear (la ficha recuperada ya está en pantalla). */
+  if (typeof BOVEDA !== 'undefined' && BOVEDA.alAbrir) BOVEDA.alAbrir(programarRevisionDeEquipo);
 }
 
 /** Devuelve las colecciones repetibles a una sola instancia en blanco. */
@@ -6686,6 +6884,7 @@ function inicializarAplicacion() {
   inicializarFiltrosHistorial();
   inicializarFormulario();
   inicializarModales();
+  inicializarEquipoDeLaVisita();
   reiniciarEstadoFormulario();
 
   renderizarInicio();

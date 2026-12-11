@@ -2641,6 +2641,27 @@
   </div>
 </div>
 
+<!-- ===================== MODAL: EBS DE LA VISITA =====================
+     Quien trabaja en varios EBS elige el de la visita antes de diligenciar la
+     ficha, y al retomar una sin terminar que no lo tiene (app.js,
+     revisarEquipoDeLaVisita). No se cierra sin elegir: el EBS va en el
+     código de la ficha, y sin él nacía «SINEQ». -->
+<div class="modal-overlay" id="modalEquipoVisita" hidden>
+  <div class="modal modal--small modal-equipo" role="dialog" aria-modal="true" aria-labelledby="modalEquipoVisitaTitulo" aria-describedby="modalEquipoVisitaMensaje">
+    <div class="modal__header">
+      <h2 id="modalEquipoVisitaTitulo">¿De qué EBS es esta visita?</h2>
+    </div>
+    <div class="modal__body">
+      <p class="modal-equipo__mensaje" id="modalEquipoVisitaMensaje"></p>
+      <div id="modalEquipoVisitaEleccion" role="group" aria-labelledby="modalEquipoVisitaTitulo"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn--ghost" id="btnEquipoVisitaSalir">Ir al Inicio</button>
+        <button type="button" class="btn btn--primary" id="btnEquipoVisitaElegir" hidden disabled>Continuar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== MODAL: CONFIRMACIÓN (reutilizable) =====================
      Eliminar una ficha, reducir integrantes (ítem 51) y restablecer una
      contraseña usan este mismo diálogo (pedirConfirmacion en app.js). Va

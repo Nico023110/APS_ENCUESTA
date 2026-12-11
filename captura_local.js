@@ -192,13 +192,47 @@ function asignarCodigoFicha() {
  */
 function actualizarCodigoPorEquipo() {
   const campo = document.getElementById('codigoFicha');
-  if (!campo || !codigoEnCurso || campo.value !== codigoEnCurso.codigo) return;
+  if (!campo) return;
+  if (!codigoEnCurso || campo.value !== codigoEnCurso.codigo) {
+    completarEquipoDeFichaRetomada(campo);
+    return;
+  }
 
   const anterior = codigoEnCurso.codigo;
   const codigo = componerCodigoFicha(codigoEnCurso.consecutivo, codigoEnCurso.fecha);
   codigoEnCurso.codigo = codigo;
   campo.value = codigo;
   if (codigo !== anterior) pasarAlCodigoNuevo(anterior, codigo);
+}
+
+/**
+ * Una ficha sin terminar que se retoma conserva su código, pero «SINEQ» no es
+ * un EBS: sólo dice que faltaba al empezarla. En cuanto la ficha tiene EBS,
+ * esa parte pasa a ser el EBS; celular, consecutivo y fecha no cambian.
+ * Las fichas que se dejaban para después sin EBS quedaban guardadas con
+ * «SINEQ» para siempre (diciembre de 2026).
+ *
+ * No se toca una corrección, un código digitado a mano, ni uno cuyo número
+ * ya tenga otra ficha —guardada o sin terminar—: sería la copia que el
+ * historial marca como tal, y con el mismo código se mezclarían.
+ */
+function completarEquipoDeFichaRetomada(campo) {
+  if (typeof encuestaEnCorreccion !== 'undefined' && encuestaEnCorreccion) return;
+  const anterior = String(campo.value || '');
+  const partes = anterior.split('-');
+  if (partes[1] !== EQUIPO_SIN_ASIGNAR || !identidadDeCodigo(anterior)) return;
+
+  const control = document.getElementById('equipoSaludId');
+  const equipo = String((control && control.value) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!equipo || equipo === EQUIPO_SIN_ASIGNAR) return;
+
+  const guardadas = typeof obtenerEncuestasParaMostrar === 'function' ? obtenerEncuestasParaMostrar() : [];
+  const otras = guardadas.concat(leerFichasEnCurso());
+  if (codigoYaGuardadoDe({ codigoFicha: anterior, correccion: null }, otras)) return;
+
+  const nuevo = [partes[0], equipo, partes[2], partes[3], partes[4]].join('-');
+  campo.value = nuevo;
+  pasarAlCodigoNuevo(anterior, nuevo);
 }
 
 /**
@@ -715,7 +749,13 @@ function restaurarBorrador(borrador) {
     }
   }
 
-  mostrarAvisoBorrador(borrador);
+  /* Una ficha que se empezó sin EBS y ya lo tiene pasa a llevarlo en el
+     código; si todavía no lo tiene, se pide (app.js, revisarEquipoDeLaVisita). */
+  if (!encuestaEnCorreccion) actualizarCodigoPorEquipo();
+  const campoCodigo = document.getElementById('codigoFicha');
+  mostrarAvisoBorrador(Object.assign({}, borrador, {
+    codigoFicha: (campoCodigo && campoCodigo.value) || borrador.codigoFicha
+  }));
 }
 
 function restaurarBorradorSiHay() {

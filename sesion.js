@@ -278,6 +278,7 @@
     if (!velo) return;
     bloqueada = true;
     if (window.BOVEDA) window.BOVEDA.cerrar();
+    revisarEquipoDeLaVisitaLuego();
     ponerTextosDelVelo(velo, motivo === 'apertura' ? TEXTOS_DEL_VELO.apertura : TEXTOS_DEL_VELO.bloqueo);
     velo.hidden = false;
     document.documentElement.classList.add('pantalla-bloqueada');
@@ -299,6 +300,13 @@
     /* Es la que abre las fichas: no se queda en un campo escondido. */
     const clave = velo && velo.querySelector('input[name="clave"]');
     if (clave) clave.value = '';
+    revisarEquipoDeLaVisitaLuego();
+  }
+
+  /* El ítem 10 obligatorio con varios EBS (app.js): el diálogo que lo pide no
+     queda encima del velo, y vuelve al quitarlo o al cambiar la lista. */
+  function revisarEquipoDeLaVisitaLuego() {
+    if (typeof window.programarRevisionDeEquipo === 'function') window.programarRevisionDeEquipo();
   }
 
   /* Recién ingresada, la llave viene en camino desde el acceso (boveda.js): se espera
@@ -709,6 +717,7 @@
     if (!apoyaCualquierEbs()) return;
     const formulario = document.getElementById('encuestaForm');
     if (formulario && formulario.querySelector('[name="equipoSaludId"]')) abrirEquiposParaCualquiera(formulario);
+    revisarEquipoDeLaVisitaLuego();
   }
 
   function aplicarEnFormulario(formulario) {
@@ -739,6 +748,7 @@
           : 'Equipo y responsable tomados de su sesión: ' + usuario.nombre +
             (apoyo[0] || usuario.equipoCodigo ? ', ' + (apoyo[0] || usuario.equipoCodigo) : '') + '.';
     }
+    revisarEquipoDeLaVisitaLuego();
   }
 
   function aplicarEnInterfaz() {
