@@ -371,6 +371,55 @@ repetida[1].encuesta.codigoFicha = 'F-RPT-2';
 verificar('la misma persona en dos familias del período se informa',
   incidenciasDe(generar(repetida), 3, 118).some(function (x) { return /repetido/.test(x.problema); }));
 
+console.log('\n=== 10. Lo que rechazó el validador de PISIS (archivo del 7 de diciembre de 2026) ===');
+
+/* Un menor de 15 años con texto en la ocupación salía vacío: «CodOcupacion
+   está vacío y es requerido». */
+['N/A', 'ninguno', 'Estefiante'].forEach(function (texto) {
+  const conTexto = ficha();
+  conTexto.familias[0].integrantes[1].ocupacion = texto;
+  const rt = generar([{ encuesta: conTexto, meta: meta() }]);
+  const linea = rt.contenido.split('\r\n')[3];
+  verificar('niño de 8 con «' + texto + '» escrito en la ocupación => 9998 y sin incidencia',
+    campo(linea, 18) === '9998' && incidenciasDe(rt, 3, 18).length === 0, campo(linea, 18));
+});
+const ninoConCodigo = ficha();
+ninoConCodigo.familias[0].integrantes[1].ocupacion = '5223';
+verificar('niño con un código CIUO de la lista => se reporta su código',
+  campo(generar([{ encuesta: ninoConCodigo, meta: meta() }]).contenido.split('\r\n')[3], 18) === '5223');
+const adultaConTexto = ficha();
+adultaConTexto.familias[0].integrantes[0].ocupacion = 'vendedora';
+verificar('adulta con la ocupación escrita sin código => sigue siendo incidencia (no se inventa)',
+  incidenciasDe(generar([{ encuesta: adultaConTexto, meta: meta() }]), 3, 18).length === 1);
+
+/* «Valor Errado: [0], Formato invalido para NUMERICOPOSITIVONOCERO». */
+const zaritCero = ficha();
+Object.assign(zaritCero.familias[0], { cuidadorPrincipal: 'si', zaritPuntaje: 0, zarit: 'ausencia' });
+const rz = generar([{ encuesta: zaritCero, meta: meta() }]);
+verificar('ZARIT 0 con cuidador => incidencia «PISIS no admite 0» antes de subir el archivo',
+  incidenciasDe(rz, 2, 115).some(function (x) { return x.problema === 'PISIS no admite 0' && x.fichas.indexOf('F-RPT-1') !== -1; }),
+  JSON.stringify(incidenciasDe(rz, 2, 115)));
+const zaritUno = ficha();
+Object.assign(zaritUno.familias[0], { cuidadorPrincipal: 'si', zaritPuntaje: 1, zarit: 'ausencia' });
+const rz1 = generar([{ encuesta: zaritUno, meta: meta() }]);
+verificar('ZARIT 1 con cuidador => 1 y sin incidencia',
+  campo(rz1.contenido.split('\r\n')[1], 115) === '1' && incidenciasDe(rz1, 2, 115).length === 0);
+verificar('un 0 donde PISIS sí lo admite (perros) no es incidencia',
+  campo(rz1.contenido.split('\r\n')[1], 93) === '0' && incidenciasDe(rz1, 2, 93).length === 0, campo(rz1.contenido.split('\r\n')[1], 93));
+
+/* «La longitud 3 es superior a la máxima permitida 2» y sus parecidos. */
+const institucion = ficha();
+institucion.elementosParaDormir = 110;
+verificar('110 elementos para dormir => incidencia: PISIS admite dos cifras',
+  incidenciasDe(generar([{ encuesta: institucion, meta: meta() }]), 2, 22).some(function (x) { return /longitud máxima de 2/.test(x.problema); }));
+const medidas = ficha();
+Object.assign(medidas.familias[0].integrantes[0], { peso: 77, talla: 77, imc: 129.87, circunferenciaCintura: 9111 });
+const rmed = generar([{ encuesta: medidas, meta: meta() }]);
+verificar('IMC 129.9 (adulta con talla de 77 cm) => incidencia: no cabe en 4 caracteres',
+  incidenciasDe(rmed, 3, 39).some(function (x) { return /longitud máxima de 4/.test(x.problema); }));
+verificar('cintura 9111 => incidencia: no cabe en 3 caracteres',
+  incidenciasDe(rmed, 3, 40).some(function (x) { return /longitud máxima de 3/.test(x.problema); }));
+
 console.log('\n---------------------------------------------');
 console.log('Pasadas: ' + pasadas + '   Fallidas: ' + fallidas);
 process.exit(fallidas === 0 ? 0 : 1);

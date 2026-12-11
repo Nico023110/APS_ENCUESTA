@@ -153,6 +153,12 @@ function formatear(definicion, bruto, tipoReal) {
   if (FORMATO_POR_TIPO[tipo] && !FORMATO_POR_TIPO[tipo].test(texto)) {
     problemas.push('Formato inválido para el tipo ' + tipo);
   }
+  /* Un 0 guardado en la ficha (un ZARIT de 0, por ejemplo) en una variable
+     que PISIS exige mayor que cero: el validador rechaza el archivo. Se
+     avisa en el resumen para corregir la ficha antes de subirlo. */
+  if (SIN_CERO.test(definicion.formato || '') && /^\d+(\.\d+)?$/.test(texto) && Number(texto) === 0) {
+    problemas.push('PISIS no admite 0');
+  }
   if (texto.length > definicion.max) {
     problemas.push('Supera la longitud máxima de ' + definicion.max);
   }
@@ -428,12 +434,16 @@ function variablesTipo3(m, c) {
     15: { valor: function (ctx) { return R(soloDigitos(i(ctx).telefono1)); } },
     16: { valor: function (ctx) { return R(soloDigitos(i(ctx).telefono2)); } },
     17: { valor: function (ctx) { return c.codigoDe('CAT_ROL_FAMILIAR', i(ctx).rolFamiliar); } },
-    /* Variable 18: código CIUO. Sin ocupación registrada en un menor de 15
-       años va 9998 («sin ocupación»), el mismo código que ofrece el ítem 73. */
+    /* Variable 18: código CIUO. Al menor de 15 años el formulario no le exige
+       la ocupación: sin ella, o con un texto que no es código («N/A»,
+       «ninguno», «estudiante» escrito), va 9998 («sin ocupación»), el código
+       que el ítem 73 indica para estudiantes. Antes ese texto salía vacío y
+       PISIS rechazaba el archivo (CodOcupacion vacío). */
     18: {
       valor: function (ctx) {
-        if (vacio(i(ctx).ocupacion) && edad(ctx) !== null && edad(ctx) < 180) return R(m.OCUPACION_SIN_OCUPACION);
-        return c.codigoDe('CAT_OCUPACION_CIUO', i(ctx).ocupacion);
+        const resultado = c.codigoDe('CAT_OCUPACION_CIUO', i(ctx).ocupacion);
+        if (vacio(resultado.v) && edad(ctx) !== null && edad(ctx) < 180) return R(m.OCUPACION_SIN_OCUPACION);
+        return resultado;
       }
     },
     /* Variable 19: el instrumento pregunta el nivel educativo desde los 5 años

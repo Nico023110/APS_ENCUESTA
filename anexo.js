@@ -394,8 +394,12 @@ const PREGUNTAS_ANEXO = [
     etiqueta: 'Alias de la familia', tipo: 'texto', max: 200,
     ayuda: 'Nombre con el que se reconoce a la familia. Ej. Familia Gómez Rincón.', requerido: 'bloqueo' },
   { clave: 'zaritPuntaje', nivel: 'familia', registro: 2, variable: 115, grupo: 'familia-zarit',
-    etiqueta: 'Escala ZARIT: puntaje del cuidador principal', tipo: 'entero', min: 0, max: ZARIT_PUNTAJE_MAXIMO,
-    ayuda: 'Puntaje total de 0 a 100. La clasificación de sobrecarga se calcula sola.',
+    /* El anexo dice «entre 0 y 100», pero el validador de PISIS exige un
+       número mayor que cero (NUMERICOPOSITIVONOCERO) y rechazó el archivo
+       del 7 de diciembre de 2026 por un 0. */
+    etiqueta: 'Escala ZARIT: puntaje del cuidador principal', tipo: 'entero', min: 1, max: ZARIT_PUNTAJE_MAXIMO,
+    ayuda: 'Puntaje total de 1 a 100: PISIS no acepta 0 (si da 0, escriba 1, que es la misma clasificación). ' +
+      'La clasificación de sobrecarga se calcula sola.',
     visible: esSi('cuidadorPrincipal'), requerido: 'bloqueo' },
   { clave: 'apgarFamiliar', nivel: 'familia', registro: 2, variable: 113, grupo: 'familia-apgar',
     etiqueta: 'APGAR familiar (funcionalidad de la familia)', tipo: 'unica', catalogo: 'CAT_APGAR',

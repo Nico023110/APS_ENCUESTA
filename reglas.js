@@ -78,7 +78,23 @@ const DIAS_MAXIMOS_FICHA = 30;
 const PESO_MAXIMO_KG = 500;
 const TALLA_MINIMA_CM = 20;
 const TALLA_MAXIMA_CM = 250;
-const IMC_MAXIMO = 200;
+/* Un adulto (18 años o más) de menos de un metro es una talla escrita sin
+   su primera cifra (65 por 165): en noviembre de 2026 quedaron así 30
+   adultos de un mismo encuestador y PISIS rechazó el archivo por su IMC. */
+const TALLA_MINIMA_ADULTO_CM = 100;
+/* PISIS recibe el IMC como «número decimal de 2 enteros y 1 decimal»
+   (variable 39 del tipo 3, longitud 4): 99.9 es el mayor que cabe. Ese tope
+   también delata un par peso/talla incoherente (100 kg con 30 cm). */
+const IMC_MAXIMO = 99.9;
+
+/* RN-094 — Cintura de un adulto, en centímetros. PISIS admite tres cifras
+   (variable 40), pero 9111 (91 con un «11» de más) pasaba el «mayor que
+   cero». Ninguna cintura de adulto mide menos de 40 ni más de 250. */
+const CINTURA_MINIMA_CM = 40;
+const CINTURA_MAXIMA_CM = 250;
+
+/* RN-031 — Elementos para dormir: PISIS admite dos cifras (variable 22). */
+const ELEMENTOS_DORMIR_MAXIMO = 99;
 
 /* Ficha técnica APS124CCFP — estructura del código del equipo (variable 15).
    Se verifica como advertencia, no como bloqueo: hay equipos registrados
@@ -883,6 +899,14 @@ const REGLAS_BLOQUE_3 = [
     mensaje: 'Ingrese la cantidad de elementos para dormir (entero mayor o igual a cero).'
   },
   {
+    codigo: 'RN-031',
+    campo: 'elementosParaDormir',
+    aplica: function (d) { return esEnteroNoNegativo(d.elementosParaDormir); },
+    valida: function (d) { return d.elementosParaDormir <= ELEMENTOS_DORMIR_MAXIMO; },
+    mensaje: 'PISIS admite hasta ' + ELEMENTOS_DORMIR_MAXIMO + ' elementos para dormir (dos cifras). ' +
+             'Si en la vivienda o la institución hay más, escriba ' + ELEMENTOS_DORMIR_MAXIMO + '.'
+  },
+  {
     // Campo calculado: debe coincidir con el cociente de los ítems 29 y 30.
     codigo: 'RN-032',
     campo: 'personasPorHabitacion',
@@ -1393,12 +1417,17 @@ const REGLAS_INTEGRANTE = [
   {
     codigo: 'RN-073',
     campo: 'ocupacion',
-    aplica: function (i, c) { return esMayorDe(c, 15); },
+    /* Al menor de 15 años no se le exige, pero lo que se escriba también debe
+       ser un código: un «N/A» o un «estudiante» escrito salía vacío en el
+       archivo plano y PISIS lo rechazaba (CodOcupacion vacío). */
+    aplica: function (i, c) { return esMayorDe(c, 15) || !esVacio(i.ocupacion); },
     valida: function (i) { return perteneceA(CAT_OCUPACION_CIUO, String(i.ocupacion || '').trim()); },
-    mensaje: function (i) {
-      return esVacio(i.ocupacion)
-        ? 'Registre la ocupación con su código CIUO (obligatoria desde los 15 años). Sin ocupación: 9998.'
-        : '«' + i.ocupacion + '» no es un código de la tabla CIUO. Escríbalo o búsquelo por nombre y elíjalo de la lista.';
+    mensaje: function (i, c) {
+      if (esVacio(i.ocupacion)) {
+        return 'Registre la ocupación con su código CIUO (obligatoria desde los 15 años). Sin ocupación: 9998.';
+      }
+      return '«' + i.ocupacion + '» no es un código de la tabla CIUO. Escríbalo o búsquelo por nombre y elíjalo de la lista' +
+        (esMayorDe(c, 15) ? '.' : ', o déjelo vacío: en menores de 15 años no es obligatoria.');
     }
   },
   {
@@ -1610,19 +1639,32 @@ const REGLAS_INTEGRANTE = [
     }
   },
   {
-    /* Con peso y talla dentro de rango el IMC sigue pudiendo desbordar la
-       base (100 kg con 30 cm); el tope cierra ese hueco y a la vez delata
-       un par peso/talla incoherente. */
+    codigo: 'RN-093',
+    campo: 'talla',
+    aplica: function (i, c) {
+      return esMayorDe(c, 18) && esNumeroPositivo(i.talla) &&
+             i.talla >= TALLA_MINIMA_CM && i.talla <= TALLA_MAXIMA_CM;
+    },
+    valida: function (i) { return i.talla >= TALLA_MINIMA_ADULTO_CM; },
+    mensaje: function (i) {
+      return 'La talla ' + i.talla + ' cm no es posible en una persona de 18 años o más (mínimo ' +
+             TALLA_MINIMA_ADULTO_CM + ' cm). Escríbala completa en centímetros: 1,65 m se escribe 165.';
+    }
+  },
+  {
+    /* El IMC debe caber en PISIS (99.9) tal como sale en el archivo, con un
+       decimal: 99.96 se reporta 100.0. */
     codigo: 'RN-095',
     campo: 'talla',
     aplica: function (i) {
       return esNumeroPositivo(i.peso) && i.peso <= PESO_MAXIMO_KG &&
              esNumeroPositivo(i.talla) && i.talla >= TALLA_MINIMA_CM && i.talla <= TALLA_MAXIMA_CM;
     },
-    valida: function (i) { return calcularImc(i.peso, i.talla) < IMC_MAXIMO; },
+    valida: function (i) { return Math.round(calcularImc(i.peso, i.talla) * 10) / 10 <= IMC_MAXIMO; },
     mensaje: function (i) {
       return 'Peso ' + i.peso + ' kg y talla ' + i.talla + ' cm dan un IMC de ' +
-             calcularImc(i.peso, i.talla) + ', que no es posible. Revise ambos valores.';
+             calcularImc(i.peso, i.talla) + ', que no es posible (PISIS admite hasta ' + IMC_MAXIMO +
+             '). Revise ambos valores: la talla va completa en centímetros, 1,65 m se escribe 165.';
     }
   },
   {
@@ -1631,6 +1673,18 @@ const REGLAS_INTEGRANTE = [
     aplica: function (i, c) { return esMayorDe(c, 18); },
     valida: function (i) { return esNumeroPositivo(i.circunferenciaCintura); },
     mensaje: 'La circunferencia de cintura es obligatoria en personas de 18 años o más.'
+  },
+  {
+    codigo: 'RN-094',
+    campo: 'circunferenciaCintura',
+    aplica: function (i, c) { return esMayorDe(c, 18) && esNumeroPositivo(i.circunferenciaCintura); },
+    valida: function (i) {
+      return i.circunferenciaCintura >= CINTURA_MINIMA_CM && i.circunferenciaCintura <= CINTURA_MAXIMA_CM;
+    },
+    mensaje: function (i) {
+      return 'Una cintura de ' + i.circunferenciaCintura + ' cm no es posible (entre ' + CINTURA_MINIMA_CM +
+             ' y ' + CINTURA_MAXIMA_CM + ' cm). Revise la medida.';
+    }
   },
   {
     // El IMC es calculado: debe coincidir con peso y talla registrados.

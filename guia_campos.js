@@ -348,8 +348,8 @@ const GUIA_CAMPOS = {
       ['Sobrecarga ligera', 'de 47 a 55 puntos.'],
       ['Sobrecarga intensa', '56 puntos o más.']
     ],
-    como: 'Si hay cuidador principal, aplique la escala y escriba el puntaje total, de 0 a 100 según el anexo técnico ' +
-      'APS124CCFP. La clasificación de sobrecarga se calcula sola.'
+    como: 'Si hay cuidador principal, aplique la escala y escriba el puntaje total, de 1 a 100. El validador de PISIS ' +
+      'no acepta 0: si da 0, escriba 1, que es la misma clasificación. La clasificación de sobrecarga se calcula sola.'
   },
 
   apgarFamiliar: {
@@ -471,7 +471,8 @@ const GUIA_CAMPOS = {
     que: 'Ocupación habitual: el trabajo que la persona tuvo durante la mayor cantidad de tiempo. Puede no ser la más ' +
       'reciente ni la mejor pagada.',
     como: 'Escriba el código CIUO o parte del nombre y elíjalo de la lista. Para personas desempleadas, jubiladas, ' +
-      'amas de casa o dedicadas al hogar use el código 9998.'
+      'amas de casa o dedicadas al hogar use el código 9998. En menores de 15 años puede quedar vacía; si escribe ' +
+      'algo, también debe ser un código de la lista (un estudiante es 9998).'
   },
 
   nivelEducativo: {
@@ -636,7 +637,8 @@ const GUIA_CAMPOS = {
   talla: {
     variable: '74',
     que: 'Medida antropométrica (77.2): sirve para evaluar el estado nutricional de la persona.',
-    como: 'Registre la talla en centímetros (ejemplo: 69).'
+    como: 'Registre la talla completa en centímetros: una persona de 1,65 m se escribe 165, no 65. Un bebé de 69 cm ' +
+      'se escribe 69. En adultos la talla es de 100 cm o más.'
   },
 
   imc: {

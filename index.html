@@ -779,8 +779,8 @@
             </div>
             <div class="field field--md" data-campo="elementosParaDormir">
               <label for="elementosParaDormir"><span class="item-num">31.</span> ¿Cuántos elementos para dormir hay actualmente en su hogar?</label>
-              <span class="field-hint field-hint--inline">Camas, colchones, colchonetas, hamacas, camarotes o sofacamas.</span>
-              <input type="number" id="elementosParaDormir" name="elementosParaDormir" min="0" step="1" placeholder="Ej. 3">
+              <span class="field-hint field-hint--inline">Camas, colchones, colchonetas, hamacas, camarotes o sofacamas. Hasta 99.</span>
+              <input type="number" id="elementosParaDormir" name="elementosParaDormir" min="0" max="99" step="1" placeholder="Ej. 3">
             </div>
           </div>
           <div class="form-grid campos-calculados" role="group" aria-label="Resultados calculados por el sistema">
@@ -1343,12 +1343,13 @@
                         </div>
                         <div class="field field--sm" data-campo="talla">
                           <label><span class="item-num">93.</span> Talla (en centímetros): *</label>
+                          <span class="field-hint field-hint--inline">Completa: 1,65 m se escribe 165.</span>
                           <input type="number" name="familias[0].integrantes[0].talla" min="0" step="0.1" data-rol="talla" placeholder="Ej. 170">
                         </div>
                         <div class="field field--sm" data-campo="circunferenciaCintura" data-rol="campoCintura">
                           <label><span class="item-num">94.</span> Circunferencia de cintura (cm):</label>
-                          <span class="field-hint field-hint--inline">Sólo personas de 18 años o más.</span>
-                          <input type="number" name="familias[0].integrantes[0].circunferenciaCintura" min="0" step="0.1" placeholder="Ej. 80">
+                          <span class="field-hint field-hint--inline">Sólo personas de 18 años o más. De 40 a 250 cm.</span>
+                          <input type="number" name="familias[0].integrantes[0].circunferenciaCintura" min="40" max="250" step="0.1" placeholder="Ej. 80">
                         </div>
                         <div class="field field--sm" data-campo="imc">
                           <label><span class="item-num">95.</span> Resultado del IMC <span class="field-auto">(cálculo automático)</span></label>

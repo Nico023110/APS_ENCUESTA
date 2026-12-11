@@ -541,8 +541,8 @@ verificar('IMC editado a mano => bloqueo RN-095',
 
 /* Unidades equivocadas: antes pasaban el "mayor a cero" y la base respondía
    500 "numeric field overflow" al generar el IMC. */
-function bloqueosAntropometricos(peso, talla) {
-  const familia = familiaValida([Object.assign(adultaValida(), {
+function bloqueosAntropometricos(peso, talla, persona) {
+  const familia = familiaValida([Object.assign(adultaValida(), persona || {}, {
     peso: peso, talla: talla, imc: calcularImc(peso, talla)
   })]);
   return validarReglas(Object.assign(fichaBase(), { familias: [familia] }));
@@ -555,8 +555,10 @@ verificar('Talla con dígito de menos (16) => bloqueo RN-093',
   bloqueosAntropometricos(65, 16).some(e => e.codigo === 'RN-093'));
 verificar('Par incoherente (100 kg / 30 cm, IMC 1111) => bloqueo RN-095',
   bloqueosAntropometricos(100, 30).some(e => e.codigo === 'RN-095'));
+/* Con la fecha de un recién nacido: a un adulto, 49 cm lo detiene RN-093. */
 verificar('Recién nacido (3.2 kg / 49 cm) => sin bloqueo antropométrico',
-  !bloqueosAntropometricos(3.2, 49).some(e => ['RN-092', 'RN-093', 'RN-095'].indexOf(e.codigo) !== -1));
+  !bloqueosAntropometricos(3.2, 49, { fechaNacimiento: iso(HOY), tipoId: 'RC', numeroId: '10203040506' })
+    .some(e => ['RN-092', 'RN-093', 'RN-095'].indexOf(e.codigo) !== -1));
 verificar('Obesidad extrema (250 kg / 170 cm) => sin bloqueo antropométrico',
   !bloqueosAntropometricos(250, 170).some(e => ['RN-092', 'RN-093', 'RN-095'].indexOf(e.codigo) !== -1));
 
@@ -931,6 +933,57 @@ verificar('  32 territorios rurales en la ampliación y 30 en la continuidad',
 verificar('  RN-007: un rural de la ampliación (T173) con área urbana bloquea; urbano (T189) con área urbana no',
   validarReglas(Object.assign(fichaBase(), { territorio: 'T173', microterritorio: 'MT01' })).some(e => e.codigo === 'RN-007') &&
   !validarReglas(Object.assign(fichaBase(), { territorio: 'T189', microterritorio: 'MT01' })).some(e => e.codigo === 'RN-007'));
+console.log('\n=== Lo que rechazó el validador de PISIS (archivo del 7 de diciembre de 2026) ===');
+/* Cada caso es uno que pasó el formulario y PISIS rechazó, o su vecino. */
+const conPersona = (cambios) => validarReglas(Object.assign(fichaBase(), {
+  familias: [familiaValida([Object.assign(adultaValida(), cambios)])]
+}));
+const medida = (peso, talla, cambios) => conPersona(Object.assign({ peso: peso, talla: talla, imc: calcularImc(peso, talla) }, cambios || {}));
+const bloqueoEn = (errores, codigo, campo) => errores.find(e => e.codigo === codigo && e.campo === campo);
+
+const adultoTalla65 = bloqueoEn(medida(60, 65), 'RN-093', 'talla');
+verificar('Adulto con talla de 65 cm => bloqueo RN-093 que pide escribirla completa (165)',
+  !!adultoTalla65 && /165/.test(adultoTalla65.mensaje), adultoTalla65 && adultoTalla65.mensaje);
+verificar('Adulta de 77 kg y 77 cm (IMC 129.9, PISIS no lo acepta) => bloqueo RN-095',
+  !!bloqueoEn(medida(77, 77), 'RN-095', 'talla'));
+verificar('Adulta de 63 kg y 88 cm (IMC 81: PISIS sí lo aceptaría) => igual se detiene por la talla',
+  !!bloqueoEn(medida(63, 88), 'RN-093', 'talla') && !bloqueoEn(medida(63, 88), 'RN-095', 'talla'));
+verificar('Adulto de 1,65 m escrito 165 => sin bloqueo de talla ni de IMC',
+  !medida(60, 165).some(e => e.campo === 'talla'));
+verificar('Niño de 2 años con talla de 86 cm => sin bloqueo de talla de adulto',
+  !bloqueoEn(medida(12, 86, { fechaNacimiento: haceAnios(2), tipoId: 'RC', numeroId: '10203040506' }), 'RN-093', 'talla'));
+verificar('IMC 99.96, que se reporta 100.0 => bloqueo RN-095',
+  !!bloqueoEn(medida(99.96, 100), 'RN-095', 'talla'));
+verificar('IMC 99.9 => cabe en PISIS, sin RN-095',
+  !bloqueoEn(medida(99.9, 100), 'RN-095', 'talla'));
+
+verificar('Cintura de 9111 cm => bloqueo RN-094',
+  !!bloqueoEn(conPersona({ circunferenciaCintura: 9111 }), 'RN-094', 'circunferenciaCintura'));
+verificar('Cintura de 39.9 cm => bloqueo RN-094',
+  !!bloqueoEn(conPersona({ circunferenciaCintura: 39.9 }), 'RN-094', 'circunferenciaCintura'));
+verificar('Cintura de 91 cm => sin RN-094',
+  !bloqueoEn(conPersona({ circunferenciaCintura: 91 }), 'RN-094', 'circunferenciaCintura'));
+
+verificar('110 elementos para dormir => bloqueo RN-031 (PISIS admite dos cifras)',
+  codigos(Object.assign(fichaBase(), { elementosParaDormir: 110 })).indexOf('RN-031') !== -1);
+verificar('99 elementos para dormir => sin RN-031',
+  codigos(Object.assign(fichaBase(), { elementosParaDormir: 99 })).indexOf('RN-031') === -1);
+
+verificar('Puntaje ZARIT 0 con cuidador => bloqueo A2.115 (PISIS no admite 0)',
+  codigos(fichaConFamilia({}, { cuidadorPrincipal: 'si', zaritPuntaje: 0, zarit: 'ausencia' })).indexOf('A2.115') !== -1);
+verificar('Puntaje ZARIT 1 con cuidador => válido',
+  codigos(fichaConFamilia({}, { cuidadorPrincipal: 'si', zaritPuntaje: 1, zarit: 'ausencia' }))
+    .filter(c => c === 'A2.115' || c === 'RN-053').length === 0);
+
+const nino8 = { fechaNacimiento: haceAnios(8), tipoId: 'TI', numeroId: '1020304050' };
+const ninoConNA = bloqueoEn(conPersona(Object.assign({ ocupacion: 'N/A' }, nino8)), 'RN-073', 'ocupacion');
+verificar('Niño de 8 años con «N/A» escrito en la ocupación => bloqueo RN-073 que permite dejarla vacía',
+  !!ninoConNA && /menores de 15/.test(ninoConNA.mensaje), ninoConNA && ninoConNA.mensaje);
+verificar('Niño de 8 años sin ocupación => sin RN-073',
+  !bloqueoEn(conPersona(Object.assign({ ocupacion: '' }, nino8)), 'RN-073', 'ocupacion'));
+verificar('Niño de 8 años con 9998 (estudiante) => sin RN-073',
+  !bloqueoEn(conPersona(Object.assign({ ocupacion: '9998' }, nino8)), 'RN-073', 'ocupacion'));
+
 /* Al final: cambia el catálogo compartido del contexto. */
 fijarCatalogosDinamicos({ nombresTerritorios: { T55: 'T55', T56: 'Montebello Dos' } });
 verificar('La base actualiza el nombre, pero no lo reemplaza por el código (base sin migrar)',
