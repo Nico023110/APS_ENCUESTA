@@ -72,12 +72,15 @@ const UMBRAL_HACINAMIENTO_CRITICO = 3;
 const DIAS_MAXIMOS_FICHA = 30;
 
 /* RN-092 / RN-093 / RN-095 — Topes de unidad para peso (kg) y talla (cm).
-   Amplios para no rechazar casos reales (prematuros, obesidad extrema), pero
-   suficientes para atrapar un peso en gramos o una talla en metros antes de
-   que el IMC generado en la base (numeric(5,2), máximo 999.99) desborde. */
-const PESO_MAXIMO_KG = 500;
+   Son los rangos que admite PISIS (variables 37 y 38 del tipo 3): peso de 1
+   a 250 kg y talla hasta 225 cm. Atrapan un peso en gramos o una talla en
+   metros antes de que el IMC generado en la base (numeric(5,2), máximo
+   999.99) desborde. Un peso de 0.1 kg PISIS lo lee como «.1» y rechaza el
+   archivo (pasó en diciembre de 2026, con un adulto de 0.1 kg y 20 cm). */
+const PESO_MINIMO_KG = 1;
+const PESO_MAXIMO_KG = 250;
 const TALLA_MINIMA_CM = 20;
-const TALLA_MAXIMA_CM = 250;
+const TALLA_MAXIMA_CM = 225;
 /* Un adulto (18 años o más) de menos de un metro es una talla escrita sin
    su primera cifra (65 por 165): en noviembre de 2026 quedaron así 30
    adultos de un mismo encuestador y PISIS rechazó el archivo por su IMC. */
@@ -1612,12 +1615,17 @@ const REGLAS_INTEGRANTE = [
     /* Topes de unidad: un peso en gramos (3500) o una talla en metros (1.65)
        pasan el "mayor a cero" y revientan el IMC generado en la base
        (numeric(5,2)) con un 500 "numeric field overflow" que el encuestador
-       no puede interpretar. Se rechazan aquí, señalando el campo. */
+       no puede interpretar. Se rechazan aquí, señalando el campo. Por debajo
+       de 1 kg tampoco: PISIS no lo admite. */
     codigo: 'RN-092',
     campo: 'peso',
     aplica: function (i) { return esNumeroPositivo(i.peso); },
-    valida: function (i) { return i.peso <= PESO_MAXIMO_KG; },
+    valida: function (i) { return i.peso >= PESO_MINIMO_KG && i.peso <= PESO_MAXIMO_KG; },
     mensaje: function (i) {
+      if (i.peso < PESO_MINIMO_KG) {
+        return 'El peso ' + i.peso + ' kg no es posible (mínimo ' + PESO_MINIMO_KG +
+               ' kg). Pese de nuevo a la persona y escriba el peso en kilogramos.';
+      }
       return 'El peso ' + i.peso + ' no es posible en kilogramos (máximo ' + PESO_MAXIMO_KG +
              '). Si lo tomó en gramos, divídalo entre 1000.';
     }
@@ -1657,14 +1665,15 @@ const REGLAS_INTEGRANTE = [
     codigo: 'RN-095',
     campo: 'talla',
     aplica: function (i) {
-      return esNumeroPositivo(i.peso) && i.peso <= PESO_MAXIMO_KG &&
+      return esNumeroPositivo(i.peso) && i.peso >= PESO_MINIMO_KG && i.peso <= PESO_MAXIMO_KG &&
              esNumeroPositivo(i.talla) && i.talla >= TALLA_MINIMA_CM && i.talla <= TALLA_MAXIMA_CM;
     },
     valida: function (i) { return Math.round(calcularImc(i.peso, i.talla) * 10) / 10 <= IMC_MAXIMO; },
     mensaje: function (i) {
       return 'Peso ' + i.peso + ' kg y talla ' + i.talla + ' cm dan un IMC de ' +
              calcularImc(i.peso, i.talla) + ', que no es posible (PISIS admite hasta ' + IMC_MAXIMO +
-             '). Revise ambos valores: la talla va completa en centímetros, 1,65 m se escribe 165.';
+             '). Revise ambos valores: el peso lleva su punto decimal (7,6 kg se escribe 7.6) y la talla ' +
+             'va completa en centímetros (1,65 m se escribe 165).';
     }
   },
   {

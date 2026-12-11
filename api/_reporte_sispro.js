@@ -155,9 +155,17 @@ function formatear(definicion, bruto, tipoReal) {
   }
   /* Un 0 guardado en la ficha (un ZARIT de 0, por ejemplo) en una variable
      que PISIS exige mayor que cero: el validador rechaza el archivo. Se
-     avisa en el resumen para corregir la ficha antes de subirlo. */
-  if (SIN_CERO.test(definicion.formato || '') && /^\d+(\.\d+)?$/.test(texto) && Number(texto) === 0) {
+     avisa en el resumen para corregir la ficha antes de subirlo. Lo mismo
+     con un valor entre 0 y 1 (PISIS lee 0.1 como «.1» y lo rechaza) y con
+     uno fuera del rango del anexo (peso de 1 a 250 kg, talla de 1 a 225 cm). */
+  const numero = /^\d+(\.\d+)?$/.test(texto) ? Number(texto) : null;
+  const sinCero = SIN_CERO.test(definicion.formato || '');
+  if (sinCero && numero === 0) {
     problemas.push('PISIS no admite 0');
+  } else if (sinCero && numero !== null && numero < 1) {
+    problemas.push('PISIS no admite valores entre 0 y 1');
+  } else if (numero !== null && definicion.rango && (numero < definicion.rango[0] || numero > definicion.rango[1])) {
+    problemas.push('Fuera del rango que admite PISIS (' + definicion.rango[0] + ' a ' + definicion.rango[1] + ')');
   }
   if (texto.length > definicion.max) {
     problemas.push('Supera la longitud máxima de ' + definicion.max);

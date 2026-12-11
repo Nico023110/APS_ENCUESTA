@@ -957,6 +957,26 @@ verificar('IMC 99.96, que se reporta 100.0 => bloqueo RN-095',
 verificar('IMC 99.9 => cabe en PISIS, sin RN-095',
   !bloqueoEn(medida(99.9, 100), 'RN-095', 'talla'));
 
+/* Archivo del 1 de septiembre al 7 de diciembre: «Valor Errado: [.1],
+   Formato invalido para DECIMALCONPUNTOPOSITIVONOCERO» y un bebé de 76 kg. */
+const adulto01 = bloqueoEn(medida(0.1, 170), 'RN-092', 'peso');
+verificar('Adulto de 0.1 kg (PISIS lo lee como «.1») => bloqueo RN-092 que pide pesarlo de nuevo',
+  !!adulto01 && /mínimo 1 kg/.test(adulto01.mensaje), adulto01 && adulto01.mensaje);
+verificar('Peso de 251 kg => bloqueo RN-092 (PISIS admite hasta 250)',
+  !!bloqueoEn(medida(251, 180), 'RN-092', 'peso'));
+verificar('Peso de 250 kg => sin RN-092',
+  !bloqueoEn(medida(250, 180), 'RN-092', 'peso'));
+verificar('Talla de 226 cm => bloqueo RN-093 (PISIS admite hasta 225)',
+  !!bloqueoEn(medida(100, 226), 'RN-093', 'talla'));
+const bebe = { fechaNacimiento: haceAnios(0, 5), tipoId: 'RC', numeroId: '10203040506' };
+const bebe76 = bloqueoEn(medida(76, 65, bebe), 'RN-095', 'talla');
+verificar('Bebé de 76 kg y 65 cm (7,6 escrito sin el punto, IMC 179.9) => bloqueo RN-095 que pide el punto',
+  !!bebe76 && /7\.6/.test(bebe76.mensaje), bebe76 && bebe76.mensaje);
+verificar('Bebé de 7.6 kg y 65 cm => sin bloqueo de peso, talla ni IMC',
+  !medida(7.6, 65, bebe).some(e => ['RN-092', 'RN-093', 'RN-095'].indexOf(e.codigo) !== -1));
+verificar('Bebé de 1 kg (el mínimo de PISIS) => sin RN-092',
+  !bloqueoEn(medida(1, 38, bebe), 'RN-092', 'peso'));
+
 verificar('Cintura de 9111 cm => bloqueo RN-094',
   !!bloqueoEn(conPersona({ circunferenciaCintura: 9111 }), 'RN-094', 'circunferenciaCintura'));
 verificar('Cintura de 39.9 cm => bloqueo RN-094',

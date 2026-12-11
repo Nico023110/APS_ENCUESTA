@@ -631,7 +631,8 @@ const GUIA_CAMPOS = {
   peso: {
     variable: '74',
     que: 'Medida antropométrica (77.1): sirve para evaluar el estado nutricional de la persona.',
-    como: 'Registre el peso en kilogramos, con punto decimal (ejemplo: 12.5).'
+    como: 'Registre el peso en kilogramos, con punto decimal: un bebé de 7,6 kg se escribe 7.6, no 76. ' +
+      'Va de 1 a 250 kg.'
   },
 
   talla: {

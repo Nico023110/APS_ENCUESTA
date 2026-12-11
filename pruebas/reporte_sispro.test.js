@@ -420,6 +420,21 @@ verificar('IMC 129.9 (adulta con talla de 77 cm) => incidencia: no cabe en 4 car
 verificar('cintura 9111 => incidencia: no cabe en 3 caracteres',
   incidenciasDe(rmed, 3, 40).some(function (x) { return /longitud máxima de 3/.test(x.problema); }));
 
+/* Archivo del 1 de septiembre al 7 de diciembre: «Valor Errado: [.1],
+   Formato invalido para DECIMALCONPUNTOPOSITIVONOCERO». */
+const pesoDecimo = ficha();
+Object.assign(pesoDecimo.familias[0].integrantes[0], { peso: 0.1, talla: 170, imc: 0.03 });
+const rpd = generar([{ encuesta: pesoDecimo, meta: meta() }]);
+verificar('peso de 0.1 kg => incidencia: PISIS no admite valores entre 0 y 1',
+  incidenciasDe(rpd, 3, 37).some(function (x) { return x.problema === 'PISIS no admite valores entre 0 y 1' && x.fichas.indexOf('F-RPT-1') !== -1; }),
+  JSON.stringify(incidenciasDe(rpd, 3, 37)));
+const pesoAlto = ficha();
+Object.assign(pesoAlto.familias[0].integrantes[0], { peso: 251, talla: 170, imc: 86.85 });
+verificar('peso de 251 kg => incidencia: fuera del rango que admite PISIS (1 a 250)',
+  incidenciasDe(generar([{ encuesta: pesoAlto, meta: meta() }]), 3, 37).some(function (x) { return /rango que admite PISIS \(1 a 250\)/.test(x.problema); }));
+verificar('el peso y la talla de la ficha de prueba no son incidencia',
+  incidenciasDe(rz1, 3, 37).length === 0 && incidenciasDe(rz1, 3, 38).length === 0);
+
 console.log('\n---------------------------------------------');
 console.log('Pasadas: ' + pasadas + '   Fallidas: ' + fallidas);
 process.exit(fallidas === 0 ? 0 : 1);

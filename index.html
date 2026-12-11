@@ -1339,12 +1339,13 @@
                       <div class="form-grid">
                         <div class="field field--sm" data-campo="peso">
                           <label><span class="item-num">92.</span> Peso (en kilogramos): *</label>
-                          <input type="number" name="familias[0].integrantes[0].peso" min="0" step="0.1" data-rol="peso" placeholder="Ej. 65.5">
+                          <span class="field-hint field-hint--inline">Con punto: 7,6 kg se escribe 7.6.</span>
+                          <input type="number" name="familias[0].integrantes[0].peso" min="1" max="250" step="0.1" data-rol="peso" placeholder="Ej. 65.5">
                         </div>
                         <div class="field field--sm" data-campo="talla">
                           <label><span class="item-num">93.</span> Talla (en centímetros): *</label>
                           <span class="field-hint field-hint--inline">Completa: 1,65 m se escribe 165.</span>
-                          <input type="number" name="familias[0].integrantes[0].talla" min="0" step="0.1" data-rol="talla" placeholder="Ej. 170">
+                          <input type="number" name="familias[0].integrantes[0].talla" min="20" max="225" step="0.1" data-rol="talla" placeholder="Ej. 170">
                         </div>
                         <div class="field field--sm" data-campo="circunferenciaCintura" data-rol="campoCintura">
                           <label><span class="item-num">94.</span> Circunferencia de cintura (cm):</label>
