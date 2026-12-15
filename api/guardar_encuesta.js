@@ -44,6 +44,7 @@ const { leerFichaCompleta } = require('./_ficha_completa');
 const { cambiosEnPlanRegistrado, esDelPlan } = require('./_plan_bloqueo');
 const { revisarIntegrantesNuevos, esDeIntegranteNuevo, cuentaAlCompletar } = require('./_integrantes_nuevos');
 const { registrarAntecedentes } = require('./_antecedentes');
+const { pacienteRegistradoEnElEbs, documentosDeLaFicha, respuestaDePacienteRepetido } = require('./_paciente_repetido');
 const roles = require('../roles.js');
 
 /* Convierte a entero o devuelve null. No sustituye por 1: un conteo ausente
@@ -1318,6 +1319,23 @@ module.exports = async (req, res) => {
       if (repetida) {
         console.error('  Ficha rechazada: ' + texto(req.body.codigoFicha) + ' repite la visita de ' + repetida.codigo);
         return res.status(409).json(respuestaDeVisitaRepetida(repetida));
+      }
+    }
+
+    /* RN-063: un paciente no se registra dos veces en el mismo EBS
+       (_paciente_repetido.js). Vale para la ficha nueva y para quien se
+       agrega al corregir o al completar integrantes; evolucionar el plan no
+       cambia personas. */
+    if (!soloPlan) {
+      const repetido = await pacienteRegistradoEnElEbs(cliente, {
+        equipo: existente ? existente.equipo_codigo : texto(req.body.equipoSaludId),
+        fecha: texto(req.body.fechaDiligenciamiento),
+        codigoFicha: texto(req.body.codigoFicha),
+        personas: documentosDeLaFicha(req.body)
+      });
+      if (repetido) {
+        console.error('  Ficha rechazada: ' + texto(req.body.codigoFicha) + ' repite un paciente de ' + repetido.codigo);
+        return res.status(409).json(respuestaDePacienteRepetido(repetido));
       }
     }
 

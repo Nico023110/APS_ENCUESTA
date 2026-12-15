@@ -398,6 +398,13 @@ async function validarIntegridad(cliente, encuesta) {
   /* --- Familias e integrantes --- */
   const familias = Array.isArray(encuesta.familias) ? encuesta.familias : [];
 
+  /* RN-063: el número de documento no se repite en toda la ficha, aunque sea
+     en otra familia o con otro tipo (la tarjeta de identidad que pasó a
+     cédula conserva el número; así cruza _antecedentes.js). Antes se miraba
+     tipo + número sólo dentro de cada familia, y quedó una persona en dos
+     familias de la misma ficha (diciembre de 2026). */
+  const documentos = new Map();
+
   familias.forEach(function (familia, fi) {
     const rutaF = 'familias[' + fi + ']';
 
@@ -413,9 +420,6 @@ async function validarIntegridad(cliente, encuesta) {
 
     const integrantes = Array.isArray(familia.integrantes) ? familia.integrantes : [];
 
-    /* RN-063: tipo + número no se repiten dentro de la misma ficha. */
-    const documentos = new Map();
-
     integrantes.forEach(function (integrante, ii) {
       const rutaI = rutaF + '.integrantes[' + ii + ']';
 
@@ -429,17 +433,18 @@ async function validarIntegridad(cliente, encuesta) {
       });
       revisarAnexo(cat, ['integrante'], integrante, rutaI + '.', errores);
 
-      if (!vacio(integrante.tipoId) && !vacio(integrante.numeroId)) {
-        const clave = integrante.tipoId + '-' + integrante.numeroId;
+      if (!vacio(integrante.numeroId)) {
+        const clave = String(integrante.numeroId).trim().toUpperCase();
         if (documentos.has(clave)) {
+          const primero = documentos.get(clave);
           errores.push(fallo(
             rutaI + '.numeroId',
-            'Documento repetido dentro de la ficha. Ya lo usa el integrante ' +
-              (documentos.get(clave) + 1) + '.',
+            'Documento repetido dentro de la ficha. Ya lo usa el integrante ' + (primero.ii + 1) +
+              (familias.length > 1 ? ' de la familia ' + (primero.fi + 1) : '') + '.',
             integrante.numeroId
           ));
         } else {
-          documentos.set(clave, ii);
+          documentos.set(clave, { fi: fi, ii: ii });
         }
       }
 

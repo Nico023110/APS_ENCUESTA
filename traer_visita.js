@@ -74,6 +74,11 @@
 
   class ErrorVisible extends Error {}
 
+  /* RN-063 (_paciente_repetido.js): un paciente no se registra dos veces en
+     el mismo EBS si las visitas quedan a menos de estos días. Con señal manda
+     el servidor (`diasRepetido`); éste es el de sin señal. */
+  const DIAS_PACIENTE_REPETIDO = 180;
+
   function $(id) { return document.getElementById(id); }
 
   function formulario() { return $('encuestaForm'); }
@@ -131,6 +136,34 @@
     }), documento);
   }
 
+  /* La visita de esta ficha: EBS (ítem 10), fecha (ítem 16) y código (ítem 15). */
+  function datosDeEstaVisita() {
+    const valor = function (id) { return String(($(id) || {}).value || '').trim(); };
+    return {
+      equipo: valor('equipoSaludId').toUpperCase() || null,
+      fecha: valor('fechaDiligenciamiento') || null,
+      codigoFicha: valor('codigoFicha') || null
+    };
+  }
+
+  function diasEntre(a, b) {
+    const ma = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(a || ''));
+    const mb = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(b || ''));
+    if (!ma || !mb) return Infinity;
+    return Math.abs(Date.UTC(+ma[1], ma[2] - 1, +ma[3]) - Date.UTC(+mb[1], mb[2] - 1, +mb[3])) / 86400000;
+  }
+
+  /* La ficha del teléfono, si es de este mismo EBS y cercana en fecha: la
+     base no la va a recibir otra vez (sin señal no hay quién más lo diga). */
+  function registradaEnElTelefono(local, visita, dias) {
+    if (!local || !visita || !visita.equipo || !visita.fecha) return null;
+    if (String(local.equipoSaludId || '').toUpperCase() !== visita.equipo) return null;
+    if (visita.codigoFicha && local.codigoFicha === visita.codigoFicha) return null;
+    if (!(diasEntre(local.fechaDiligenciamiento, visita.fecha) <= dias)) return null;
+    return { codigo: local.codigoFicha, fecha: local.fechaDiligenciamiento, equipo: local.equipoSaludId,
+      responsable: local.responsableNombre || null, telefono: true };
+  }
+
   function alCambiar(evento) {
     const campo = evento.target;
     if (!campo || !campo.name || !/\.integrantes\[\d+\]\.numeroId$/.test(campo.name)) return;
@@ -161,12 +194,12 @@
       return Promise.resolve();
     }
 
-    const turno = { documento: documento, estado: 'consultando' };
+    const turno = { documento: documento, estado: 'consultando', visita: datosDeEstaVisita() };
     estados.set(bloque, turno);
     quitarAviso(bloque);
 
     const consulta = window.BASE_PREVIA && typeof BASE_PREVIA.consultarPersona === 'function'
-      ? BASE_PREVIA.consultarPersona(documento).catch(function () { return null; })
+      ? BASE_PREVIA.consultarPersona(documento, turno.visita).catch(function () { return null; })
       : Promise.resolve(null);
 
     return consulta.then(function (respuesta) {
@@ -232,7 +265,9 @@
       };
     }
     turno.ultima = ultima;
-    turno.estado = ultima || candidato || r.error ? 'aviso' : 'nada';
+    turno.registrada = r.registrada ||
+      registradaEnElTelefono(local, turno.visita, Number(r.diasRepetido) || DIAS_PACIENTE_REPETIDO);
+    turno.estado = turno.registrada || ultima || candidato || r.error ? 'aviso' : 'nada';
   }
 
   /* ---------------------------------------------------------
@@ -348,6 +383,23 @@
     if (turno.estado !== 'aviso') return;
     const r = turno.consulta || {};
     const zona = crearZona(bloque);
+
+    /* Ya está en otra ficha de este EBS: no se ofrece traerla, porque la base
+       no guardaría la ficha (RN-063, _paciente_repetido.js). */
+    if (turno.registrada) {
+      const g = turno.registrada;
+      const c = caja('previa-resumen--repetida', 'ph-warning-circle', 'Ya está registrada en el ' + g.equipo);
+      c.textos.appendChild(elemento('p', 'previa-resumen__texto visita-anterior__cuando',
+        'Ficha ' + g.codigo + ' · visita del ' + fechaLegible(g.fecha) +
+        (g.responsable ? ' · caracterizó ' + g.responsable : '') + (g.telefono ? ' · guardada en este teléfono' : '')));
+      c.textos.appendChild(elemento('p', 'previa-resumen__texto',
+        'No la registre otra vez: la base no guarda a un mismo paciente en dos fichas del mismo EBS. ' +
+        'Si es la misma familia, descarte esta ficha. Si algo cambió o falta, corrija la ficha ' + g.codigo +
+        ' desde el Historial.'));
+      c.textos.appendChild(acciones([entendido(bloque)]));
+      zona.appendChild(c.aviso);
+      return;
+    }
 
     if (r.error && !turno.candidato && !turno.ultima) {
       const c = caja('previa-resumen--error', 'ph-info', null);

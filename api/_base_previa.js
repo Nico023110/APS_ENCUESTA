@@ -37,6 +37,7 @@
 const path = require('path');
 const CRUCE = require(path.join(__dirname, '..', 'cruce.js'));
 const roles = require(path.join(__dirname, '..', 'roles.js'));
+const pacienteRepetido = require('./_paciente_repetido');
 
 const RADIO_POR_DEFECTO = 30;     // metros: la casa y las de al lado
 const RADIO_MAXIMO = 100;
@@ -517,8 +518,30 @@ async function visitaAnterior(db, usuario, cuerpo) {
     total: orden.total,
     ultima: ultima ? resumenDelAviso(ultima) : null,
     traer: traer,
-    motivo: traer || !ultima ? null : (app.length > 0 ? 'sin_permiso' : 'base_previa')
+    motivo: traer || !ultima ? null : (app.length > 0 ? 'sin_permiso' : 'base_previa'),
+    registrada: app.length > 0 ? await registradaEnElEbs(db, usuario, cuerpo, b.documento) : null,
+    diasRepetido: pacienteRepetido.DIAS_PACIENTE_REPETIDO
   };
+}
+
+/* ¿Ya está en otra ficha del EBS de esta visita? Lo mismo que rechazará
+   guardar_encuesta.js (_paciente_repetido.js), dicho al digitar el ítem 63.
+   Sólo para un EBS con el que la cuenta firma: el suyo, los que apoya o
+   cualquiera si lo elige en el ítem 10. */
+async function registradaEnElEbs(db, usuario, cuerpo, documento) {
+  const equipo = String((cuerpo && cuerpo.equipo) || (usuario && usuario.equipoCodigo) || '').trim().toUpperCase();
+  if (!equipo) return null;
+  const abierto = usuario.apoyaCualquierEbs === true || roles.eligeEquipoDeLaFicha(usuario.rol);
+  const suyos = [usuario.equipoCodigo].concat(usuario.equiposApoyoCodigos || [])
+    .filter(Boolean).map(function (c) { return String(c).toUpperCase(); });
+  if (!abierto && suyos.indexOf(equipo) === -1) return null;
+  const r = await pacienteRepetido.pacienteRegistradoEnElEbs(db, {
+    equipo: equipo,
+    fecha: cuerpo && cuerpo.fecha,
+    codigoFicha: cuerpo && cuerpo.codigoFicha,
+    personas: [{ numero: String(documento).toUpperCase(), ruta: null }]
+  });
+  return r ? { codigo: r.codigo, fecha: r.fecha, equipo: r.equipo, responsable: r.responsable } : null;
 }
 
 /* ---------- Copia para buscar sin señal ---------- */

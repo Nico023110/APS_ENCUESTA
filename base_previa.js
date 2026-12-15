@@ -360,9 +360,12 @@
    * teléfono, que sólo sabe avisar. La pregunta la hace el formulario, no la
    * persona: va en segundo plano y con la sesión vencida no la saca al acceso
    * a mitad de una ficha.
+   * `visita` ({ equipo, fecha, codigoFicha }, ítems 10, 16 y 15) sirve para
+   * que el servidor diga si la persona ya está en otra ficha de ese EBS
+   * (`registrada`, _paciente_repetido.js).
    * @returns {Promise<object|null>} null si no hay qué preguntar.
    */
-  function consultarPersona(texto) {
+  function consultarPersona(texto, visita) {
     const documento = CRUCE.documentoDeCruce(texto);
     if (!documento || !puedeBuscar()) return Promise.resolve(null);
     const b = { modo: 'documento', documento: documento };
@@ -373,7 +376,9 @@
     return fetch(RUTA, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'visita_anterior', documento: documento }),
+      body: JSON.stringify(Object.assign({ accion: 'visita_anterior', documento: documento }, visita ? {
+        equipo: visita.equipo || null, fecha: visita.fecha || null, codigoFicha: visita.codigoFicha || null
+      } : {})),
       signal: control ? control.signal : undefined,
       segundoPlano: true
     }).then(function (respuesta) {
