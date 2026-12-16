@@ -125,6 +125,7 @@ sesión.
 | `equipos.gestionar` — equipos y su composición | — | — | — | Sí | Sí |
 | `auditoria.ver` — `aud.evento`, `aud.acceso_sensible`, `aps.intento_acceso` | — | — | Sí | Sí | Sí |
 | `reporte.generar` — archivo plano APS124CCFP para PISIS (RN‑227) | — | — | Sí | Sí | Sí |
+| `fichas.excel` — las fichas de un período en Excel; el personal asistencial, sólo las de su EBS y los que apoya (2026-12-16) | Sí | Sí | Sí | Sí | Sí |
 | `productividad.ver` — reportes de productividad: cuentas por EBS, comuna, persona y fecha | — | — | Sí | Sí | Sí |
 | `productividad.ver.propia` — la misma vista acotada: sus fichas y el total de su EBS | Sí | Sí | — | — | — |
 
@@ -240,12 +241,21 @@ para el primer administrador o maestro y usa el mismo módulo
 (`api/_usuarios.js`).
 
 El apartado **Reportes** se abre desde el mismo menú («Reportes») para quien
-tiene `productividad.ver`, `productividad.ver.propia` o `reporte.generar`:
-la coordinación, el administrador y el maestro, y desde 2026-11-12 todo el
-personal asistencial, que sólo ve allí la productividad. Su menú lateral lleva al tablero de población,
+tiene `productividad.ver`, `productividad.ver.propia`, `reporte.generar` o
+`fichas.excel`: la coordinación, el administrador y el maestro, y desde
+2026-11-12 todo el personal asistencial, que ve allí su productividad y, desde
+2026-12-16, las fichas en Excel de su EBS. Su menú lateral lleva al tablero de población,
 a la productividad y a las descargas, y sólo muestra lo que el rol puede ver.
 
-El **Reporte SI-APS** (`reporte.generar`) es la vista de descargas del
+Las **Fichas en Excel** (`fichas.excel`) son para todos los roles desde el
+2026-12-16, a pedido. Quien ve todas las fichas (`ficha.ver.todas`) baja todas
+las del período; el personal asistencial, sólo las de su EBS y los que apoya,
+lo mismo que ya ve en el Historial (RN‑224.3). Lo decide el servidor
+(`/api/reporte_sispro`, formato `excel`), no la pantalla; una cuenta asistencial
+sin EBS recibe 403. Cada descarga queda en `aud.evento` con el período, el
+número de fichas y personas y los EBS que trae.
+
+El **Reporte SI-APS** (`reporte.generar`) es la otra descarga del
 apartado, para la coordinación, el administrador y el maestro. Genera el archivo plano del anexo
 técnico con los datos de todas las personas del período —violencias y salud
 mental incluidas—, por eso no lo tiene el personal asistencial.

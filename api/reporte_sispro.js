@@ -10,12 +10,16 @@
      archivo   el .TXT, para descargar y firmar digitalmente.
      excel     las fichas del período en un libro de Excel legible
                (api/_excel_fichas.js). Va aquí y no en un endpoint propio:
-               mismo permiso, mismo período, misma auditoría.
+               mismo período y misma auditoría, pero con su propio permiso
+               («fichas.excel», todos los roles desde 2026-12-16): quien ve
+               todas las fichas baja todas; el personal asistencial, sólo las
+               de su EBS y los que apoya, lo mismo que ya ve en el Historial
+               (RN-224.3).
 
    El archivo lleva los datos de todas las personas del período, sensibles
    incluidos, así que:
-     - sólo lo generan los roles con «reporte.generar» (administrador y
-       maestro), con sesión y cabecera anti-CSRF: es POST a propósito, para
+     - el plano y su resumen sólo los generan los roles con
+       «reporte.generar» (coordinación, administrador y maestro), con sesión y cabecera anti-CSRF: es POST a propósito, para
        que un enlace o una imagen de otro sitio no puedan dispararlo;
      - el período se valida estrictamente y tiene tope de un año;
      - cada generación queda en aud.evento (quién, cuándo, qué período).
@@ -38,6 +42,7 @@ const { requerirSesion } = require('./_auth');
 const { leerFichasCompletas, nombresDeAcciones } = require('./_ficha_completa');
 const { construirReporte } = require('./_reporte_sispro');
 const { construirExcel } = require('./_excel_fichas');
+const roles = require('../roles');
 const { obtenerMotor } = require('./_validacion');
 const { SQL_FICHA_INCOMPLETA } = require('./_completitud');
 const { SQL_VISITAS_DEL_PERIODO, responsablesDeVisitas, fichaEnLaVisita } = require('./_visitas');
@@ -96,13 +101,27 @@ async function leerParametros(cliente) {
 }
 
 async function enviarExcel(cliente, periodo, usuario, res) {
+  /* RN-224.3: quien no ve todas las fichas baja sólo las de sus EBS (el suyo y
+     los que apoya); sin ninguno asignado, ninguna. */
+  const todas = roles.alcanceDeLectura(usuario.rol) === 'todas';
+  const equipos = todas ? null : roles.equiposDelAlcance(usuario);
+  if (!todas && equipos.length === 0) {
+    return res.status(403).json({ error: 'Su cuenta no tiene un EBS asignado. Pida a la coordinación que se lo asigne.' });
+  }
   const ids = (await cliente.query(`
     SELECT id FROM aps.ficha
      WHERE fecha_diligenciamiento BETWEEN $1 AND $2 AND consentimiento
+       AND ($3::bigint[] IS NULL OR equipo_salud_id = ANY($3::bigint[]))
      ORDER BY fecha_diligenciamiento, id
-  `, [periodo.desde, periodo.hasta])).rows.map(function (f) { return String(f.id); });
+  `, [periodo.desde, periodo.hasta, equipos])).rows.map(function (f) { return String(f.id); });
 
-  if (ids.length === 0) return res.status(404).json({ error: 'No hay fichas con consentimiento en el período.' });
+  const codigos = todas ? null : [usuario.equipoCodigo].concat(usuario.equiposApoyoCodigos || [])
+    .filter(function (c, i, lista) { return c && lista.indexOf(c) === i; });
+
+  if (ids.length === 0) {
+    return res.status(404).json({ error: todas ? 'No hay fichas con consentimiento en el período.' :
+      'No hay fichas con consentimiento de ' + codigos.join(', ') + ' en el período.' });
+  }
   if (ids.length > MAX_FICHAS) {
     return res.status(400).json({
       error: 'El período tiene ' + ids.length + ' fichas y un libro admite hasta ' + MAX_FICHAS + '. Elija un período más corto.'
@@ -116,7 +135,8 @@ async function enviarExcel(cliente, periodo, usuario, res) {
 
   const libro = construirExcel({
     fichas: fichas, motor: obtenerMotor(), nombresAcciones: await nombresDeAcciones(cliente, fichas),
-    desde: periodo.desde, hasta: periodo.hasta, generadoPor: usuario.nombre || usuario.documento
+    desde: periodo.desde, hasta: periodo.hasta, generadoPor: usuario.nombre || usuario.documento,
+    equipos: codigos
   });
 
   /* RN-225: quién descargó qué período y cuántas personas trae. */
@@ -124,7 +144,7 @@ async function enviarExcel(cliente, periodo, usuario, res) {
     INSERT INTO aud.evento (entidad, tipo, campo, valor_nuevo, funcionario_id)
     VALUES ('fichas_excel', 'consulta_sensible', 'excel', $1, $2)
   `, [JSON.stringify({ archivo: libro.nombreArchivo, desde: periodo.desde, hasta: periodo.hasta,
-    fichas: libro.totales.fichas, personas: libro.totales.personas }), usuario.funcionarioId]);
+    fichas: libro.totales.fichas, personas: libro.totales.personas, equipos: codigos || 'todos' }), usuario.funcionarioId]);
 
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -140,7 +160,10 @@ module.exports = async (req, res) => {
     return res.status(405).json({ error: 'Método no permitido' });
   }
 
-  const usuario = await requerirSesion(req, res, { permiso: 'reporte.generar' });
+  /* El Excel tiene su permiso (todos los roles, acotado por EBS); el plano
+     y su resumen, el de siempre. */
+  const pideExcel = req.body && typeof req.body === 'object' && req.body.formato === 'excel';
+  const usuario = await requerirSesion(req, res, { permiso: pideExcel ? 'fichas.excel' : 'reporte.generar' });
   if (!usuario) return;
 
   const periodo = validarPeriodo(req.body);

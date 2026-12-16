@@ -925,7 +925,7 @@
   const DESTINOS = {
     poblacion: { vista: 'tableros', permiso: PERMISO },
     productividad: { vista: 'productividad', permiso: ['productividad.ver', 'productividad.ver.propia'] },
-    excel: { vista: 'reporte', descarga: 'excel', permiso: 'reporte.generar' },
+    excel: { vista: 'reporte', descarga: 'excel', permiso: 'fichas.excel' },
     siaps: { vista: 'reporte', descarga: 'siaps', permiso: 'reporte.generar' }
   };
 

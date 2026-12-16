@@ -2,8 +2,10 @@
    Encuesta_APS — Descargas (vista «reporte»)
    ---------------------------------------------------------
    Las fichas en Excel y el archivo plano APS124CCFP del anexo técnico para
-   PISIS. Sólo la ven quienes tienen reporte.generar (coordinación,
-   administrador y maestro). Es la vista «Descargas» del apartado «Reportes»:
+   PISIS. El Excel lo tienen todos los roles (fichas.excel, desde 2026-12-16):
+   el personal asistencial baja sólo las fichas de su EBS y los que apoya, y
+   el servidor lo hace cumplir. El plano, sólo quienes tienen reporte.generar
+   (coordinación, administrador y maestro). Es la vista «Descargas» del apartado «Reportes»:
    cada descarga tiene su ítem en el menú lateral (tableros.js) y se ve una a
    la vez; abrir('excel') o abrir('siaps').
 
@@ -364,11 +366,16 @@
   /* Cada descarga y el título que nombra la vista mientras está a la vista. */
   const DESCARGAS = { excel: 'excelTitulo', siaps: 'reporteTitulo' };
 
-  /* Sin decir cuál (o con una que no existe), las fichas en Excel. El menú
-     lateral lee data-descarga para marcar la que está a la vista. */
+  /* Cada descarga y el permiso que la abre. */
+  const PERMISOS = { excel: 'fichas.excel', siaps: 'reporte.generar' };
+
+  /* Sin decir cuál (o con una que no existe o no permitida), las fichas en
+     Excel. El menú lateral lee data-descarga para marcar la que está a la vista. */
   function abrirVista(cual) {
-    if (!SESION.puede('reporte.generar')) return;
-    const clave = Object.prototype.hasOwnProperty.call(DESCARGAS, cual) ? cual : 'excel';
+    if (!SESION.puede('fichas.excel') && !SESION.puede('reporte.generar')) return;
+    let clave = Object.prototype.hasOwnProperty.call(DESCARGAS, cual) ? cual : 'excel';
+    if (!SESION.puede(PERMISOS[clave])) clave = clave === 'excel' ? 'siaps' : 'excel';
+    if (!SESION.puede(PERMISOS[clave])) return;
     const vista = $('view-reporte');
     vista.dataset.descarga = clave;
     vista.setAttribute('aria-labelledby', DESCARGAS[clave]);
@@ -377,13 +384,29 @@
     if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
   }
 
+  /* Quien no ve todas las fichas: el subtítulo dice de qué EBS saldrán. */
+  function textoDelAlcance() {
+    if (SESION.puede('ficha.ver.todas')) return;
+    const u = SESION.usuario() || {};
+    const codigos = [u.equipoCodigo].concat(Array.isArray(u.equiposApoyoCodigos) ? u.equiposApoyoCodigos : [])
+      .filter(function (c, i, lista) { return c && lista.indexOf(c) === i; });
+    const sub = $('excelAlcance');
+    if (!sub) return;
+    sub.textContent = codigos.length ? 'Sólo trae las fichas de ' + codigos.join(', ') + '.' :
+      'Su cuenta no tiene un EBS asignado: pida a la coordinación que se lo asigne.';
+    sub.hidden = false;
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
-    if (!SESION.puede('reporte.generar')) return;
-    const p = mesAnterior();
-    $('reporteDesde').value = p.desde;
-    $('reporteHasta').value = p.hasta;
-    $('formReporte').addEventListener('submit', revisar);
-    $('btnReporteDescargar').addEventListener('click', descargar);
+    if (SESION.puede('reporte.generar')) {
+      const p = mesAnterior();
+      $('reporteDesde').value = p.desde;
+      $('reporteHasta').value = p.hasta;
+      $('formReporte').addEventListener('submit', revisar);
+      $('btnReporteDescargar').addEventListener('click', descargar);
+    }
+    if (!SESION.puede('fichas.excel')) return;
+    textoDelAlcance();
     fijarPeriodoExcel('mes-anterior');
     document.querySelectorAll('[data-periodo-excel]').forEach(function (boton) {
       boton.addEventListener('click', function () { fijarPeriodoExcel(boton.dataset.periodoExcel); });

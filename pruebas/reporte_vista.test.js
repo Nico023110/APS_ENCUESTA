@@ -244,13 +244,24 @@ async function principal() {
     w.__descargas[1] === 'Fichas_caracterizacion_20260801_20260831.xlsx' && w.__descargas[1] === nombreExcel(),
     JSON.stringify(w.__descargas) + ' / ' + nombreExcel());
 
-  console.log('\n=== 2. Sin reporte.generar (enfermería) ===');
+  console.log('\n=== 2. Sin reporte.generar (enfermería): sólo las fichas en Excel de su EBS ===');
 
   const w2 = montar('enfermeria');
-  /* Desde 2026-11-12 entra a Reportes por su productividad, no a las descargas. */
-  verificar('el menú ofrece Reportes (su productividad)', opcionesDelMenu(w2).indexOf('Reportes') !== -1, opcionesDelMenu(w2).join(', '));
-  w2.REPORTE_SISPRO.abrir();
-  verificar('y abrir la vista a mano no hace nada', !w2.document.getElementById('view-reporte').classList.contains('is-active'));
+  verificar('el menú ofrece Reportes', opcionesDelMenu(w2).indexOf('Reportes') !== -1, opcionesDelMenu(w2).join(', '));
+  const itemExcel = w2.document.querySelector('#reportesMenu [data-reporte="excel"]');
+  const itemSiaps = w2.document.querySelector('#reportesMenu [data-reporte="siaps"]');
+  verificar('en el menú lateral ve «Fichas en Excel» y no el plano SI-APS', itemExcel && !itemExcel.hidden && itemSiaps && itemSiaps.hidden);
+  w2.REPORTE_SISPRO.abrir('siaps');
+  const vista2 = w2.document.getElementById('view-reporte');
+  verificar('pedir el plano abre las fichas en Excel', vista2.classList.contains('is-active') && vista2.dataset.descarga === 'excel' &&
+    !w2.document.getElementById('descargaExcel').hidden && w2.document.getElementById('descargaSiaps').hidden, vista2.dataset.descarga);
+  const alcance2 = w2.document.getElementById('excelAlcance');
+  verificar('el subtítulo dice de qué EBS salen', alcance2 && !alcance2.hidden && alcance2.textContent.indexOf('EBS12') !== -1, alcance2 && alcance2.textContent);
+  w2.document.getElementById('formExcel').dispatchEvent(new w2.Event('submit', { cancelable: true, bubbles: true }));
+  await esperar(50);
+  const pedida2 = w2.__peticiones[w2.__peticiones.length - 1];
+  verificar('«Descargar Excel» pide el libro por POST', pedida2 && pedida2.cuerpo.formato === 'excel' && pedida2.csrf === 'fetch', JSON.stringify(pedida2));
+  verificar('el maestro no ve el aviso de alcance (baja todas)', montar('maestro').document.getElementById('excelAlcance').hidden);
 
   console.log('\n---------------------------------------------');
   console.log('Pasadas: ' + pasadas + '   Fallidas: ' + fallidas);

@@ -84,7 +84,9 @@ const PERMISOS_POR_NIVEL = {
     'base_previa.consultar',
     /* ¿Capita con la Red Ladera? (api/poblacion_capitada.js): sí o no, sin nombres. */
     'capita.consultar',
-    'productividad.ver.propia'
+    'productividad.ver.propia',
+    /* Fichas en Excel (api/reporte_sispro.js): sólo las de su EBS y los que apoya. */
+    'fichas.excel'
   ],
   profesional: [
     'ficha.crear',
@@ -93,7 +95,9 @@ const PERMISOS_POR_NIVEL = {
     'catalogos.consultar',
     'base_previa.consultar',
     'capita.consultar',
-    'productividad.ver.propia'
+    'productividad.ver.propia',
+    /* Fichas en Excel (api/reporte_sispro.js): sólo las de su EBS y los que apoya. */
+    'fichas.excel'
   ],
   coordinacion: [
     'ficha.crear',
@@ -109,6 +113,7 @@ const PERMISOS_POR_NIVEL = {
     'usuarios.crear',
     'auditoria.ver',
     'reporte.generar',
+    'fichas.excel',
     'productividad.ver'
   ],
   administrador: [
@@ -124,6 +129,7 @@ const PERMISOS_POR_NIVEL = {
     'equipos.gestionar',
     'auditoria.ver',
     'reporte.generar',
+    'fichas.excel',
     'productividad.ver'
   ],
   maestro: [
@@ -149,6 +155,7 @@ const PERMISOS_POR_NIVEL = {
     'equipos.gestionar',
     'auditoria.ver',
     'reporte.generar',
+    'fichas.excel',
     'productividad.ver'
   ]
 };

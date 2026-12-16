@@ -82,6 +82,7 @@ function tituloDe(campo) {
  * @param opciones.nombresAcciones { codigo: nombre } del catálogo de acciones
  * @param opciones.desde, hasta    período (AAAA-MM-DD)
  * @param opciones.generadoPor     nombre de quien descarga
+ * @param opciones.equipos         códigos de EBS si el libro va acotado (null: todos)
  * @param opciones.ahora           fecha de generación (para pruebas)
  * @returns { nombreArchivo, contenido (Buffer), totales }
  */
@@ -237,6 +238,7 @@ function construirExcel(opciones) {
       [['Generado el', ESTILO.etiqueta], fechaHora(ahora)],
       [['Generado por', ESTILO.etiqueta], opciones.generadoPor || null],
       [['Qué entra', ESTILO.etiqueta], 'Las fichas con consentimiento diligenciadas en el período (todas las visitas).'],
+      [['EBS', ESTILO.etiqueta], Array.isArray(opciones.equipos) && opciones.equipos.length ? opciones.equipos.join(', ') : 'Todos'],
       [],
       [['Fichas', ESTILO.etiqueta], totales.fichas],
       [['Familias', ESTILO.etiqueta], totales.familias],
