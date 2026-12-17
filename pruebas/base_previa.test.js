@@ -354,16 +354,30 @@ verificar('el permiso lo tienen todos los niveles', ['auxiliar_enfermeria', 'enf
   const campo = doc.getElementById('textoBusquedaPrevia');
   verificar('documento: teclado numérico y ayuda', campo.getAttribute('inputmode') === 'numeric' &&
     /sin puntos/.test(doc.getElementById('ayudaBusquedaPrevia').textContent));
+  verificar('el campo tiene su etiqueta a la vista, que dice qué escribir',
+    doc.querySelector('label[for="textoBusquedaPrevia"]').textContent === 'Número de documento' &&
+    !doc.getElementById('etiquetaBusquedaPrevia').hidden);
+  verificar('las tres maneras de buscar, con icono, en un control segmentado',
+    doc.querySelectorAll('.busqueda-modos .busqueda-modo input[name="modoBusquedaPrevia"]').length === 3 &&
+    doc.querySelectorAll('.busqueda-modo > i.ph').length === 3);
+  verificar('documento: en monoespaciada, con el icono del documento',
+    doc.getElementById('filaTextoBusquedaPrevia').classList.contains('consulta__campo--codigo') &&
+    doc.querySelector('#filaTextoBusquedaPrevia .consulta__campo-icono').classList.contains('ph-identification-card'));
   doc.querySelector('input[value="direccion"]').checked = true;
   doc.querySelector('input[value="direccion"]').dispatchEvent(new w.Event('change'));
   campo.value = 'cra 14 #14-14';
   campo.dispatchEvent(new w.Event('input'));
   verificar('dirección: dice cómo la va a buscar mientras se escribe',
     doc.getElementById('ayudaBusquedaPrevia').textContent === 'Se buscará como KR 14 # 14 - 14.', doc.getElementById('ayudaBusquedaPrevia').textContent);
+  verificar('dirección: la etiqueta y el icono cambian, y deja la monoespaciada',
+    doc.getElementById('etiquetaBusquedaPrevia').textContent === 'Dirección de la vivienda' &&
+    doc.querySelector('#filaTextoBusquedaPrevia .consulta__campo-icono').classList.contains('ph-map-pin-line') &&
+    !doc.getElementById('filaTextoBusquedaPrevia').classList.contains('consulta__campo--codigo'));
   doc.querySelector('input[value="cercania"]').checked = true;
   doc.querySelector('input[value="cercania"]').dispatchEvent(new w.Event('change'));
   verificar('cerca de mí: sin campo de texto y el botón lo dice',
-    doc.getElementById('filaTextoBusquedaPrevia').hidden === true && /cerca de mí/.test(doc.getElementById('btnBuscarPrevia').textContent));
+    doc.getElementById('filaTextoBusquedaPrevia').hidden === true && /cerca de mí/.test(doc.getElementById('btnBuscarPrevia').textContent) &&
+    doc.getElementById('etiquetaBusquedaPrevia').hidden === true);
 
   const copia = P.indexar({
     viviendas: [
@@ -389,6 +403,10 @@ verificar('el permiso lo tienen todos los niveles', ['auxiliar_enfermeria', 'enf
   const zona = doc.getElementById('resultadoBusquedaPrevia');
   verificar('el resultado avisa que ya fue caracterizada y dice qué coincidió',
     /Ya fue caracterizada/.test(zona.textContent) && /Mismo documento/.test(zona.textContent) && zona.querySelectorAll('.previa-item').length === 2);
+  verificar('el veredicto es ámbar, con las coincidencias en tarjetas dentro',
+    zona.querySelector('.consulta-veredicto--aviso .consulta-veredicto__disco .ph-warning') &&
+    zona.querySelectorAll('.consulta-veredicto .previa-lista .previa-item').length === 2 &&
+    zona.querySelector('.previa-item__marcas .previa-chip--coincide') && zona.querySelector('.previa-item__marcas .previa-chip--app'));
   verificar('dice que se buscó en la copia del teléfono, sin señal', /Sin internet: se buscó en las viviendas guardadas en este teléfono \(actualizadas el/.test(zona.querySelector('.previa-fuente').textContent));
   verificar('el estado de la visita de la app se muestra si no está cerrada', /Sin consentimiento/.test(zona.textContent));
   verificar('dice cuándo se caracterizó y, en la de la app, cuándo se subió al sistema',
@@ -405,6 +423,9 @@ verificar('el permiso lo tienen todos los niveles', ['auxiliar_enfermeria', 'enf
   P.pintarResultado({ fuente: 'servidor', modo: 'direccion', buscado: 'KR 1 # 2 - 3', total: 0, truncado: false, resultados: [] });
   verificar('si no aparece, lo dice y sugiere otra forma de buscar',
     /No aparece caracterizada/.test(zona.textContent) && /pruebe con el documento/.test(zona.textContent));
+  verificar('  en verde, dice que puede diligenciar la ficha y dónde se buscó',
+    zona.querySelector('.consulta-veredicto--si .consulta-veredicto__disco .ph-check') && /Puede diligenciar la ficha/.test(zona.textContent) &&
+    /Se buscó en toda la base, como KR 1 # 2 - 3\./.test(zona.querySelector('.consulta-veredicto .previa-fuente').textContent));
 
   /* Sin señal y sin copia (jsdom no tiene IndexedDB): lo dice en vez de fallar. */
   Object.defineProperty(w.navigator, 'onLine', { configurable: true, get: function () { return false; } });

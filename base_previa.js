@@ -46,14 +46,17 @@
   const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
   const AYUDAS = {
-    documento: 'Número de documento de cualquier persona del hogar, sin puntos.',
+    documento: 'De cualquier persona del hogar, sin puntos ni espacios.',
     direccion: 'Como la dice la placa: «Cra 14 # 14-14», «Calle 1 Oeste # 50-20».',
     cercania: 'Usa el GPS del teléfono: busca viviendas a menos de ' + RADIO + ' m de donde está.'
   };
   const MARCAS = {
-    documento: 'Número de documento de alguien del hogar',
+    documento: 'Número de documento',
     direccion: 'Dirección de la vivienda'
   };
+  /* El icono dentro del campo y el ejemplo, según cómo se busca. */
+  const ICONOS = { documento: 'ph-identification-card', direccion: 'ph-map-pin-line' };
+  const EJEMPLOS = { documento: 'Ej. 1144012345', direccion: 'Ej. Cra 14 # 14-14' };
 
   let copia = null;
   let actualizando = null;
@@ -473,18 +476,30 @@
     const boton = $('btnBuscarPrevia');
     if (!ayuda || !campo) return;
     fila.hidden = modo === 'cercania';
-    boton.querySelector('span').textContent = modo === 'cercania' ? 'Buscar cerca de mí' : 'Buscar';
+    const etiqueta = $('etiquetaBusquedaPrevia');
+    if (etiqueta) {
+      etiqueta.hidden = modo === 'cercania';
+      etiqueta.textContent = MARCAS[modo] || '';
+    }
+    const iconoCampo = fila.querySelector('.consulta__campo-icono');
+    if (iconoCampo) iconoCampo.className = 'ph ' + (ICONOS[modo] || ICONOS.documento) + ' consulta__campo-icono';
+    /* El documento se coteja contra el papel: en monoespaciada. */
+    fila.classList.toggle('consulta__campo--codigo', modo === 'documento');
+    boton.querySelector('span').textContent = rotuloDelBoton(modo);
     /* Casi todos los documentos son sólo números: el teclado numérico ahorra
        tiempo en la puerta de la casa. */
     campo.setAttribute('inputmode', modo === 'documento' ? 'numeric' : 'text');
-    campo.setAttribute('aria-label', MARCAS[modo] || '');
-    campo.placeholder = modo === 'documento' ? '1143…' : modo === 'direccion' ? 'Cra 14 # 14-14' : '';
+    campo.placeholder = EJEMPLOS[modo] || '';
 
     ayuda.textContent = AYUDAS[modo];
     if (modo === 'direccion' && campo.value.trim()) {
       const clave = CRUCE.claveDeDireccion(campo.value);
       ayuda.textContent = clave ? 'Se buscará como ' + clave + '.' : AYUDAS.direccion;
     }
+  }
+
+  function rotuloDelBoton(modo) {
+    return modo === 'cercania' ? 'Buscar cerca de mí' : 'Buscar';
   }
 
   function limpiarResultado() {
@@ -513,13 +528,16 @@
 
   function tarjeta(r, modo) {
     const item = elemento('li', 'previa-item');
-    /* Primero cuándo y por qué coincidió; debajo, de dónde viene. */
-    const cabecera = elemento('div', 'previa-item__cabecera');
-    cabecera.appendChild(elemento('span', 'previa-item__fecha', 'Caracterizada el ' + fechaLegible(r.fecha)));
-    cabecera.appendChild(elemento('span', 'previa-chip previa-chip--coincide', POR_QUE[modo](r)));
-    item.appendChild(cabecera);
-    item.appendChild(elemento('span', 'previa-chip previa-chip--' + (r.origen === 'app' ? 'app' : 'previa'),
+    /* Primero cuándo; debajo, por qué coincidió y de dónde viene. */
+    item.appendChild(elemento('span', 'previa-item__fecha', 'Caracterizada el ' + fechaLegible(r.fecha)));
+    const marcas = elemento('div', 'previa-item__marcas');
+    const coincide = elemento('span', 'previa-chip previa-chip--coincide');
+    coincide.appendChild(icono(modo === 'documento' ? 'ph-identification-card' : modo === 'direccion' ? 'ph-map-pin-line' : 'ph-crosshair'));
+    coincide.appendChild(elemento('span', null, POR_QUE[modo](r)));
+    marcas.appendChild(coincide);
+    marcas.appendChild(elemento('span', 'previa-chip previa-chip--' + (r.origen === 'app' ? 'app' : 'previa'),
       r.origen === 'app' ? 'Ficha de la app' : 'Base 2025 – 1.er sem. 2026'));
+    item.appendChild(marcas);
 
     const lugar = [r.territorio, r.microterritorio, r.lugar].filter(Boolean).join(' · ');
     if (lugar) item.appendChild(elemento('p', 'previa-item__lugar', lugar));
@@ -547,33 +565,40 @@
     return item;
   }
 
+  /* El veredicto, con la anatomía del de «¿Capita con la Red Ladera?»:
+     ámbar si ya fue caracterizada (no es un error: puede ser un seguimiento),
+     verde si no aparece; debajo, las coincidencias en tarjetas blancas y al
+     pie, dónde se buscó. */
   function pintarResultado(resultado) {
     const zona = $('resultadoBusquedaPrevia');
     zona.replaceChildren();
 
     const encontrada = resultado.total > 0;
-    const resumen = elemento('div', 'previa-resumen ' + (encontrada ? 'previa-resumen--encontrada' : 'previa-resumen--libre'));
-    resumen.appendChild(icono(encontrada ? 'ph-warning-circle' : 'ph-check-circle'));
-    const textos = elemento('div', 'previa-resumen__textos');
+    const caja = elemento('article', 'consulta-veredicto consulta-veredicto--' + (encontrada ? 'aviso' : 'si'));
+    const cabeza = elemento('div', 'consulta-veredicto__cabeza');
+    const disco = elemento('span', 'consulta-veredicto__disco');
+    disco.appendChild(icono(encontrada ? 'ph-warning' : 'ph-check'));
+    cabeza.appendChild(disco);
+    const textos = elemento('div', 'consulta-veredicto__textos');
     if (encontrada) {
-      textos.appendChild(elemento('strong', 'previa-resumen__titulo', 'Ya fue caracterizada'));
-      textos.appendChild(elemento('p', 'previa-resumen__texto',
+      textos.appendChild(elemento('strong', 'consulta-veredicto__titulo', 'Ya fue caracterizada'));
+      textos.appendChild(elemento('p', 'consulta-veredicto__texto',
         plural(resultado.total, 'coincidencia', 'coincidencias') + (resultado.truncado ? ' (se muestran las ' + MAXIMO + ' más recientes)' : '') +
         '. Revise antes de diligenciar otra ficha: puede ser un seguimiento o la casa vecina.'));
     } else {
-      textos.appendChild(elemento('strong', 'previa-resumen__titulo', 'No aparece caracterizada'));
-      textos.appendChild(elemento('p', 'previa-resumen__texto', resultado.modo === 'cercania'
+      textos.appendChild(elemento('strong', 'consulta-veredicto__titulo', 'No aparece caracterizada'));
+      textos.appendChild(elemento('p', 'consulta-veredicto__texto', resultado.modo === 'cercania'
         ? 'No hay viviendas caracterizadas a menos de ' + resultado.radio + ' m, ni en la base 2025 – primer semestre 2026 ni en la app.'
-        : 'Ni en la base 2025 – primer semestre 2026 ni en la app.' +
+        : 'Ni en la base 2025 – primer semestre 2026 ni en la app. Puede diligenciar la ficha.' +
           (resultado.modo === 'direccion' ? ' Si la dirección se escribió distinto, pruebe con el documento o con «Cerca de mí».' : '')));
     }
-    resumen.appendChild(textos);
-    zona.appendChild(resumen);
+    cabeza.appendChild(textos);
+    caja.appendChild(cabeza);
 
     if (encontrada) {
       const lista = elemento('ul', 'previa-lista');
       resultado.resultados.forEach(function (r) { lista.appendChild(tarjeta(r, resultado.modo)); });
-      zona.appendChild(lista);
+      caja.appendChild(lista);
     }
 
     if (resultado.modo === 'cercania' && resultado.radio < RADIO_AMPLIO) {
@@ -584,26 +609,35 @@
       ampliar.addEventListener('click', function () {
         if (ultimaBusqueda) ejecutar(Object.assign({}, ultimaBusqueda, { radio: RADIO_AMPLIO }));
       });
-      zona.appendChild(ampliar);
+      caja.appendChild(ampliar);
     }
 
     const fuente = elemento('p', 'previa-fuente');
+    const textoFuente = elemento('span');
     if (resultado.fuente === 'copia') {
       const m = resultado.copia || {};
-      fuente.textContent = 'Sin internet: se buscó en las viviendas guardadas en este teléfono' +
+      textoFuente.textContent = 'Sin internet: se buscó en las viviendas guardadas en este teléfono' +
         (m.generada ? ' (actualizadas el ' + fechaYHora(m.generada) + ')' : '') +
         '. No incluye lo registrado después.';
       fuente.classList.add('previa-fuente--copia');
+      fuente.appendChild(icono('ph-cloud-slash'));
     } else {
-      fuente.textContent = 'Se buscó en toda la base' + (resultado.buscado && resultado.modo === 'direccion' ? ', como ' + resultado.buscado : '') + '.';
+      textoFuente.textContent = 'Se buscó en toda la base' + (resultado.buscado && resultado.modo === 'direccion' ? ', como ' + resultado.buscado : '') + '.';
+      fuente.appendChild(icono('ph-database'));
     }
-    zona.appendChild(fuente);
+    fuente.appendChild(textoFuente);
+    caja.appendChild(fuente);
+    zona.appendChild(caja);
   }
 
   function ocupar(si) {
     const boton = $('btnBuscarPrevia');
     const panel = $('panelYaCaracterizada');
-    if (boton) boton.disabled = si;
+    if (boton) {
+      boton.disabled = si;
+      boton.classList.toggle('is-ocupado', si);
+      boton.querySelector('span').textContent = si ? 'Buscando…' : rotuloDelBoton(modoElegido());
+    }
     if (panel) panel.setAttribute('aria-busy', si ? 'true' : 'false');
   }
 
@@ -647,6 +681,12 @@
     if (!nodo) return;
     const texto = nodo.querySelector('.previa-copia__texto');
     const boton = $('btnActualizarCopiaPrevia');
+    const disco = nodo.querySelector('.previa-copia__icono i');
+    const lista = function (si) {
+      nodo.classList.toggle('previa-copia--lista', si);
+      if (disco) disco.className = 'ph ' + (si ? 'ph-cloud-check' : 'ph-cloud-slash');
+    };
+    lista(false);
     if (estado && estado.ocupada) {
       texto.textContent = 'Guardando en este teléfono las viviendas ya caracterizadas, para poder buscar sin internet…';
       boton.hidden = true;
@@ -666,8 +706,9 @@
         texto.textContent = 'Todavía no hay viviendas caracterizadas en la base, así que no hay nada que guardar para buscar sin internet.';
         return;
       }
-      texto.textContent = 'Para buscar sin internet, este teléfono guardó las ' + miles(registro.viviendas) +
-        ' viviendas ya caracterizadas (de todos los EBS y territorios). Última actualización: ' + fechaYHora(registro.generada) + '.';
+      lista(true);
+      texto.textContent = 'Busca también sin internet: este teléfono guardó ' + miles(registro.viviendas) +
+        ' viviendas ya caracterizadas, de todos los EBS. Actualizadas el ' + fechaYHora(registro.generada) + '.';
     });
   }
 

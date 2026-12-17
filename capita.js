@@ -193,14 +193,14 @@
   /* El veredicto: estado (si, aviso, no, pendiente), icono, título y qué
      quiere decir. Lo demás se le agrega debajo. */
   function veredicto(estado, nombreIcono, titulo, texto) {
-    const caja = elemento('article', 'capita-veredicto capita-veredicto--' + estado);
-    const cabeza = elemento('div', 'capita-veredicto__cabeza');
-    const disco = elemento('span', 'capita-veredicto__disco');
+    const caja = elemento('article', 'consulta-veredicto consulta-veredicto--' + estado);
+    const cabeza = elemento('div', 'consulta-veredicto__cabeza');
+    const disco = elemento('span', 'consulta-veredicto__disco');
     disco.appendChild(icono(nombreIcono));
     cabeza.appendChild(disco);
-    const textos = elemento('div', 'capita-veredicto__textos');
-    textos.appendChild(elemento('strong', 'capita-veredicto__titulo', titulo));
-    textos.appendChild(elemento('p', 'capita-veredicto__texto', texto));
+    const textos = elemento('div', 'consulta-veredicto__textos');
+    textos.appendChild(elemento('strong', 'consulta-veredicto__titulo', titulo));
+    textos.appendChild(elemento('p', 'consulta-veredicto__texto', texto));
     cabeza.appendChild(textos);
     caja.appendChild(cabeza);
     return caja;
@@ -208,7 +208,7 @@
 
   /* Una nota dentro del veredicto: lo que pide confirmar. */
   function nota(nombreIcono, texto) {
-    const caja = elemento('p', 'capita-nota');
+    const caja = elemento('p', 'consulta-nota');
     caja.appendChild(icono(nombreIcono));
     caja.appendChild(elemento('span', null, texto));
     return caja;

@@ -313,7 +313,7 @@ fs.rmSync(carpeta, { recursive: true, force: true });
     pedido.ruta === '/api/poblacion_capitada' && pedido.metodo === 'POST' && pedido.cuerpo.accion === 'consultar' && pedido.cuerpo.documento === '1143929903');
   verificar('sí capita: en verde, con EAPB, régimen y mes', /Sí capita con la Red Ladera/.test(m.zona.textContent) &&
     /Está en la población de Emssanar de noviembre de 2026\./.test(m.zona.textContent) && /Subsidiado/.test(m.zona.textContent) &&
-    m.zona.querySelector('.capita-veredicto--si .capita-veredicto__disco .ph-check') !== null, m.zona.textContent);
+    m.zona.querySelector('.consulta-veredicto--si .consulta-veredicto__disco .ph-check') !== null, m.zona.textContent);
   const tarjetas = Array.from(m.zona.querySelectorAll('.capita-dato')).map(function (d) {
     return d.querySelector('dt').textContent + '=' + d.querySelector('dd').textContent;
   }).join(' | ');
@@ -325,11 +325,11 @@ fs.rmSync(carpeta, { recursive: true, force: true });
   verificar('al cambiar el documento se borra el resultado anterior', m.zona.children.length === 0);
 
   m.P.pintarResultado(Object.assign({}, SI, { afiliaciones: [Object.assign({}, SI.afiliaciones[0], { novedad: 'Terminacion Laboral' })] }));
-  verificar('con novedad: avisa en ámbar y la muestra', m.zona.querySelector('.capita-veredicto--aviso .capita-nota') !== null &&
+  verificar('con novedad: avisa en ámbar y la muestra', m.zona.querySelector('.consulta-veredicto--aviso .consulta-nota') !== null &&
     /anota una novedad/.test(m.zona.textContent) && /Terminacion Laboral/.test(m.zona.textContent));
   m.P.pintarResultado(Object.assign({}, SI, { afiliaciones: [Object.assign({}, SI.afiliaciones[0], { mes: '2026-10' })] }));
   verificar('en una base de un mes anterior: lo dice', /de octubre de 2026\./.test(m.zona.textContent) &&
-    /Es la última base que hay de esa EAPB/.test(m.zona.querySelector('.capita-veredicto--aviso .capita-nota').textContent), m.zona.textContent);
+    /Es la última base que hay de esa EAPB/.test(m.zona.querySelector('.consulta-veredicto--aviso .consulta-nota').textContent), m.zona.textContent);
   m.P.pintarResultado({ documento: '1143929903', capita: 'sin_confirmar', afiliaciones: [], bases: basesHoy });
   verificar('no aparece y faltan bases: no dice que no capita, y nombra las que faltan',
     /No aparece en las bases cargadas/.test(m.zona.textContent) && !/No capita/.test(m.zona.textContent) &&
@@ -338,15 +338,15 @@ fs.rmSync(carpeta, { recursive: true, force: true });
     return g.querySelector('.capita-donde__titulo').textContent + ': ' +
       Array.from(g.querySelectorAll('li')).map(function (li) { return li.textContent; }).join(', ');
   }).join(' / ');
-  verificar('  y muestra en qué EAPB se buscó y cuáles faltan', m.zona.querySelector('.capita-veredicto--pendiente') !== null &&
+  verificar('  y muestra en qué EAPB se buscó y cuáles faltan', m.zona.querySelector('.consulta-veredicto--pendiente') !== null &&
     grupos === 'Se buscó en: Emssanar, SOS, Mallamas contributivo / Falta la base de: Mallamas subsidiado, Nueva EPS, Coosalud, Asmet Salud, AIC', grupos);
   m.P.pintarResultado({ documento: '1143929903', capita: 'sin_confirmar', afiliaciones: [], bases: api.resumirBases([]) });
   verificar('sin ninguna base cargada, lo dice', /Todavía no hay bases cargadas/.test(m.zona.textContent));
   m.P.pintarResultado({ documento: '1143929903', capita: 'no', afiliaciones: [], bases: api.resumirBases(TODAS) });
   verificar('no capita: y si una base es de un mes anterior, también lo dice',
     /No capita con la Red Ladera/.test(m.zona.textContent) && /falta la de noviembre de 2026 de Coosalud\./.test(m.zona.textContent), m.zona.textContent);
-  verificar('  «no capita» va en tinta, no en rojo ni en ámbar', m.zona.querySelector('.capita-veredicto--no') !== null &&
-    m.zona.querySelector('.capita-veredicto--aviso, .capita-veredicto--pendiente') === null);
+  verificar('  «no capita» va en tinta, no en rojo ni en ámbar', m.zona.querySelector('.consulta-veredicto--no') !== null &&
+    m.zona.querySelector('.consulta-veredicto--aviso, .consulta-veredicto--pendiente') === null);
 
   m.P.pintarResultado(Object.assign({}, SI, { afiliaciones: [{ eapb: '<img src=x onerror="window.__inyectado=1">', regimen: '<b>x</b>', mes: '2026-11', tipoDocumento: 'CC', novedad: '<i>y</i>' }] }));
   verificar('lo que llega se pinta como texto, nunca como HTML',

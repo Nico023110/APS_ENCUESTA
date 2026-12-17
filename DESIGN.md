@@ -324,16 +324,24 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   marcador; bajo 680, todo a una columna. La cadena de población
   (viviendas → hogares → familias → personas) está en Reportes.
 - **Inicio: «¿Ya fue caracterizada?»** `span 12`, justo bajo la acción
-  principal porque se consulta antes de abrir una ficha (RN-230). Tres
-  píldoras (Documento, Dirección, Cerca de mí), el campo blanco de contorno
-  firme y «Buscar»; la ayuda bajo el campo dice, en dirección, cómo la va a
-  buscar («Se buscará como KR 14 # 14 - 14»). El resultado abre con un resumen
-  que sólo avisa: ámbar «Ya fue caracterizada» (no es un error: puede ser un
-  seguimiento) o verde «No aparece caracterizada»; debajo, una tarjeta gris de
-  ~300 px por coincidencia con el origen (base anterior o ficha de la app),
-  la fecha y qué coincidió (mismo documento, misma dirección, a N m). Al pie,
-  separado por un pelo, el estado de la copia para buscar sin señal. Bajo
-  520 px el botón va debajo del campo, a lo ancho.
+  principal porque se consulta antes de abrir una ficha (RN-230). Rehecho el
+  2026-12-17 con la misma anatomía que «¿Capita con la Red Ladera?» (clases
+  `.consulta*`): sello azul con la casa, título y una frase que dice para qué
+  sirve y dónde busca. Las tres maneras de buscar (Documento, Dirección,
+  Cerca de mí) son un **control segmentado** con icono: carcasa gris y núcleo
+  blanco en la elegida; bajo 520 px, tres partes iguales con el icono sobre
+  el nombre. La etiqueta del campo cambia con la manera («Número de
+  documento», «Dirección de la vivienda») y el icono dentro del campo
+  también; el documento va en monoespaciada. La ayuda dice, en dirección,
+  cómo la va a buscar («Se buscará como KR 14 # 14 - 14»). El resultado es un
+  **veredicto**: ámbar «Ya fue caracterizada» (no es un error: puede ser un
+  seguimiento) con una tarjeta blanca de ~300 px por coincidencia dentro
+  (fecha a 15/700, qué coincidió y el origen en chips, dirección y datos
+  bajo un pelo), o verde «No aparece caracterizada», que dice que puede
+  diligenciar la ficha. Al pie del veredicto, dónde se buscó (toda la base o,
+  sin internet, la copia del teléfono, en ámbar). Al pie del bloque, el
+  estado de la copia: disco verde con la nube y visto cuando el teléfono ya
+  puede buscar sin internet, gris si no; «Actualizar» es un botón píldora.
 - **Inicio: «¿Capita con la Red Ladera?»** `span 12`, debajo de la anterior
   (RN-231). Rehecho el 2026-12-17 para quien está en la puerta: sello azul
   con el escudo, título y una frase que dice qué responde; la etiqueta

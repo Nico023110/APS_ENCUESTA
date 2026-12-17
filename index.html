@@ -131,20 +131,25 @@
            repetirla: base 2025 – primer semestre 2026 y fichas de la app.
            Sólo avisa. Lo maneja base_previa.js (sin señal, con la copia
            cifrada del teléfono); se muestra a quien tiene el permiso. -->
-      <section class="panel-inicio ya-caracterizada entra" style="--orden: 2" id="panelYaCaracterizada"
+      <section class="panel-inicio ya-caracterizada consulta entra" style="--orden: 2" id="panelYaCaracterizada"
                aria-labelledby="yaCaracterizadaTitulo" hidden>
-        <header class="panel-inicio__cabecera">
-          <h3 class="panel-inicio__titulo" id="yaCaracterizadaTitulo">¿Ya fue caracterizada?</h3>
-          <p class="panel-inicio__nota">Antes de la visita: base 2025 – primer semestre 2026 y fichas de la app</p>
-        </header>
-        <form class="ya-caracterizada__form" id="formYaCaracterizada" novalidate>
-          <div class="radio-group ya-caracterizada__modos" role="radiogroup" aria-label="Buscar por">
-            <label class="radio-pill"><input type="radio" name="modoBusquedaPrevia" value="documento" checked> Documento</label>
-            <label class="radio-pill"><input type="radio" name="modoBusquedaPrevia" value="direccion"> Dirección</label>
-            <label class="radio-pill"><input type="radio" name="modoBusquedaPrevia" value="cercania"> Cerca de mí</label>
+        <header class="consulta__cabecera">
+          <span class="consulta__sello" aria-hidden="true"><i class="ph ph-house-line"></i></span>
+          <div class="consulta__titulos">
+            <h3 class="panel-inicio__titulo" id="yaCaracterizadaTitulo">¿Ya fue caracterizada?</h3>
+            <p class="consulta__explica">Antes de ir a una vivienda, revise si ya la caracterizaron para no repetir la visita. Busca en la base 2025 – primer semestre 2026 y en las fichas de la app, de todos los EBS.</p>
           </div>
+        </header>
+        <form class="ya-caracterizada__form consulta__form" id="formYaCaracterizada" novalidate>
+          <div class="busqueda-modos" role="radiogroup" aria-label="Buscar por">
+            <label class="busqueda-modo"><input type="radio" name="modoBusquedaPrevia" value="documento" checked><i class="ph ph-identification-card" aria-hidden="true"></i><span>Documento</span></label>
+            <label class="busqueda-modo"><input type="radio" name="modoBusquedaPrevia" value="direccion"><i class="ph ph-map-pin-line" aria-hidden="true"></i><span>Dirección</span></label>
+            <label class="busqueda-modo"><input type="radio" name="modoBusquedaPrevia" value="cercania"><i class="ph ph-crosshair" aria-hidden="true"></i><span>Cerca de mí</span></label>
+          </div>
+          <label class="consulta__etiqueta" for="textoBusquedaPrevia" id="etiquetaBusquedaPrevia">Número de documento</label>
           <div class="ya-caracterizada__fila">
-            <div class="ya-caracterizada__campo" id="filaTextoBusquedaPrevia">
+            <div class="ya-caracterizada__campo consulta__campo" id="filaTextoBusquedaPrevia">
+              <i class="ph ph-identification-card consulta__campo-icono" aria-hidden="true"></i>
               <input type="text" id="textoBusquedaPrevia" autocomplete="off" autocapitalize="characters" spellcheck="false"
                      enterkeyhint="search" maxlength="160" aria-describedby="ayudaBusquedaPrevia">
             </div>
@@ -154,11 +159,11 @@
           </div>
           <p class="ya-caracterizada__ayuda" id="ayudaBusquedaPrevia"></p>
         </form>
-        <div class="ya-caracterizada__resultado" id="resultadoBusquedaPrevia" aria-live="polite"></div>
+        <div class="ya-caracterizada__resultado consulta__resultado" id="resultadoBusquedaPrevia" aria-live="polite"></div>
         <p class="previa-copia" id="estadoCopiaPrevia">
-          <i class="ph ph-cloud-slash" aria-hidden="true"></i>
+          <span class="previa-copia__icono" aria-hidden="true"><i class="ph ph-cloud-slash"></i></span>
           <span class="previa-copia__texto"></span>
-          <button type="button" class="previa-copia__actualizar" id="btnActualizarCopiaPrevia" hidden>Actualizar</button>
+          <button type="button" class="previa-copia__actualizar" id="btnActualizarCopiaPrevia" hidden><i class="ph ph-arrows-clockwise" aria-hidden="true"></i>Actualizar</button>
         </p>
       </section>
 
@@ -166,20 +171,20 @@
            la población capitada que envían las EAPB (RN-231). Consulta directo
            en la base: necesita internet. Lo maneja capita.js; se muestra a
            quien tiene el permiso. -->
-      <section class="panel-inicio ya-caracterizada capita entra" style="--orden: 3" id="panelCapita"
+      <section class="panel-inicio ya-caracterizada consulta capita entra" style="--orden: 3" id="panelCapita"
                aria-labelledby="capitaTitulo" hidden>
-        <header class="capita__cabecera">
-          <span class="capita__sello" aria-hidden="true"><i class="ph ph-shield-check"></i></span>
-          <div class="capita__titulos">
+        <header class="consulta__cabecera">
+          <span class="consulta__sello" aria-hidden="true"><i class="ph ph-shield-check"></i></span>
+          <div class="consulta__titulos">
             <h3 class="panel-inicio__titulo" id="capitaTitulo">¿Capita con la Red Ladera?</h3>
-            <p class="capita__explica">Con el documento, sepa si la EAPB de la persona la tiene asignada a la Red de Salud de Ladera, con qué régimen y según la base de qué mes.</p>
+            <p class="consulta__explica">Con el documento, sepa si la EAPB de la persona la tiene asignada a la Red de Salud de Ladera, con qué régimen y según la base de qué mes.</p>
           </div>
         </header>
-        <form class="ya-caracterizada__form capita__form" id="formCapita" novalidate>
-          <label class="capita__etiqueta" for="documentoCapita">Número de documento</label>
+        <form class="ya-caracterizada__form consulta__form" id="formCapita" novalidate>
+          <label class="consulta__etiqueta" for="documentoCapita">Número de documento</label>
           <div class="ya-caracterizada__fila">
-            <div class="ya-caracterizada__campo capita__campo">
-              <i class="ph ph-identification-card capita__campo-icono" aria-hidden="true"></i>
+            <div class="ya-caracterizada__campo consulta__campo consulta__campo--codigo">
+              <i class="ph ph-identification-card consulta__campo-icono" aria-hidden="true"></i>
               <input type="text" id="documentoCapita" inputmode="numeric" autocomplete="off" autocapitalize="characters"
                      spellcheck="false" enterkeyhint="search" maxlength="20" placeholder="Ej. 1144012345"
                      aria-describedby="ayudaCapita">
@@ -190,7 +195,7 @@
           </div>
           <p class="ya-caracterizada__ayuda" id="ayudaCapita">Sin puntos ni espacios. Sirve cualquier tipo de documento: cédula, tarjeta de identidad, registro civil, PPT…</p>
         </form>
-        <div class="ya-caracterizada__resultado capita__resultado" id="resultadoCapita" aria-live="polite"></div>
+        <div class="ya-caracterizada__resultado consulta__resultado" id="resultadoCapita" aria-live="polite"></div>
         <details class="capita-bases" id="basesCapita" hidden>
           <summary class="capita-bases__resumen">
             <span class="capita-bases__punto" aria-hidden="true"></span>
