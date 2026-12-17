@@ -298,6 +298,11 @@ fs.rmSync(carpeta, { recursive: true, force: true });
   verificar('el estado no va sólo en el color: cada una lleva su clase y su icono',
     m.doc.querySelectorAll('.capita-base--al-dia .ph-check-circle').length === 2 && m.doc.querySelectorAll('.capita-base--parcial .ph-warning-circle').length === 1 &&
     m.doc.querySelectorAll('.capita-base--falta .ph-minus-circle').length === 4);
+  const resumenBases = m.doc.querySelector('#basesCapita .capita-bases__estado').textContent;
+  verificar('al pie, una línea dice cuántas bases hay y se despliega para ver cuáles',
+    m.doc.getElementById('basesCapita').tagName === 'DETAILS' && resumenBases === '3 de 7 cargadas, 1 incompleta o atrasada' &&
+    !m.doc.getElementById('basesCapita').classList.contains('capita-bases--completas'), resumenBases);
+  verificar('el campo tiene su nombre a la vista', m.doc.querySelector('label[for="documentoCapita"]').textContent === 'Número de documento');
 
   const campo = m.doc.getElementById('documentoCapita');
   const enviar = function (x) { x.doc.getElementById('formCapita').dispatchEvent(new x.w.Event('submit', { cancelable: true })); return espera(); };
@@ -308,25 +313,40 @@ fs.rmSync(carpeta, { recursive: true, force: true });
     pedido.ruta === '/api/poblacion_capitada' && pedido.metodo === 'POST' && pedido.cuerpo.accion === 'consultar' && pedido.cuerpo.documento === '1143929903');
   verificar('sí capita: en verde, con EAPB, régimen y mes', /Sí capita con la Red Ladera/.test(m.zona.textContent) &&
     /Está en la población de Emssanar de noviembre de 2026\./.test(m.zona.textContent) && /Subsidiado/.test(m.zona.textContent) &&
-    m.zona.querySelector('.previa-resumen--libre') !== null, m.zona.textContent);
+    m.zona.querySelector('.capita-veredicto--si .capita-veredicto__disco .ph-check') !== null, m.zona.textContent);
+  const tarjetas = Array.from(m.zona.querySelectorAll('.capita-dato')).map(function (d) {
+    return d.querySelector('dt').textContent + '=' + d.querySelector('dd').textContent;
+  }).join(' | ');
+  verificar('  con los datos en tarjetas: EAPB, régimen, documento y mes de la base',
+    tarjetas === 'EAPB=Emssanar | Régimen=Subsidiado | Documento=CC 1143929903 | Base de=noviembre de 2026', tarjetas);
+  verificar('  y dice qué quiere decir', /la tiene asignada a la Red de Salud de Ladera/.test(m.zona.textContent));
   verificar('el botón vuelve a quedar disponible', m.doc.getElementById('btnConsultarCapita').disabled === false);
   campo.dispatchEvent(new m.w.Event('input'));
   verificar('al cambiar el documento se borra el resultado anterior', m.zona.children.length === 0);
 
   m.P.pintarResultado(Object.assign({}, SI, { afiliaciones: [Object.assign({}, SI.afiliaciones[0], { novedad: 'Terminacion Laboral' })] }));
-  verificar('con novedad: avisa en ámbar y la muestra', m.zona.querySelector('.previa-resumen--encontrada') !== null &&
+  verificar('con novedad: avisa en ámbar y la muestra', m.zona.querySelector('.capita-veredicto--aviso .capita-nota') !== null &&
     /anota una novedad/.test(m.zona.textContent) && /Terminacion Laboral/.test(m.zona.textContent));
   m.P.pintarResultado(Object.assign({}, SI, { afiliaciones: [Object.assign({}, SI.afiliaciones[0], { mes: '2026-10' })] }));
-  verificar('en una base de un mes anterior: lo dice', /de octubre de 2026\. Es la última base que hay de esa EAPB/.test(m.zona.textContent), m.zona.textContent);
+  verificar('en una base de un mes anterior: lo dice', /de octubre de 2026\./.test(m.zona.textContent) &&
+    /Es la última base que hay de esa EAPB/.test(m.zona.querySelector('.capita-veredicto--aviso .capita-nota').textContent), m.zona.textContent);
   m.P.pintarResultado({ documento: '1143929903', capita: 'sin_confirmar', afiliaciones: [], bases: basesHoy });
   verificar('no aparece y faltan bases: no dice que no capita, y nombra las que faltan',
     /No aparece en las bases cargadas/.test(m.zona.textContent) && !/No capita/.test(m.zona.textContent) &&
     /Si la persona es de Mallamas subsidiado, Nueva EPS, Coosalud, Asmet Salud o AIC, todavía no se puede saber/.test(m.zona.textContent), m.zona.textContent);
+  const grupos = Array.from(m.zona.querySelectorAll('.capita-donde__grupo')).map(function (g) {
+    return g.querySelector('.capita-donde__titulo').textContent + ': ' +
+      Array.from(g.querySelectorAll('li')).map(function (li) { return li.textContent; }).join(', ');
+  }).join(' / ');
+  verificar('  y muestra en qué EAPB se buscó y cuáles faltan', m.zona.querySelector('.capita-veredicto--pendiente') !== null &&
+    grupos === 'Se buscó en: Emssanar, SOS, Mallamas contributivo / Falta la base de: Mallamas subsidiado, Nueva EPS, Coosalud, Asmet Salud, AIC', grupos);
   m.P.pintarResultado({ documento: '1143929903', capita: 'sin_confirmar', afiliaciones: [], bases: api.resumirBases([]) });
   verificar('sin ninguna base cargada, lo dice', /Todavía no hay bases cargadas/.test(m.zona.textContent));
   m.P.pintarResultado({ documento: '1143929903', capita: 'no', afiliaciones: [], bases: api.resumirBases(TODAS) });
   verificar('no capita: y si una base es de un mes anterior, también lo dice',
     /No capita con la Red Ladera/.test(m.zona.textContent) && /falta la de noviembre de 2026 de Coosalud\./.test(m.zona.textContent), m.zona.textContent);
+  verificar('  «no capita» va en tinta, no en rojo ni en ámbar', m.zona.querySelector('.capita-veredicto--no') !== null &&
+    m.zona.querySelector('.capita-veredicto--aviso, .capita-veredicto--pendiente') === null);
 
   m.P.pintarResultado(Object.assign({}, SI, { afiliaciones: [{ eapb: '<img src=x onerror="window.__inyectado=1">', regimen: '<b>x</b>', mes: '2026-11', tipoDocumento: 'CC', novedad: '<i>y</i>' }] }));
   verificar('lo que llega se pinta como texto, nunca como HTML',

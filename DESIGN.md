@@ -334,13 +334,23 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   la fecha y qué coincidió (mismo documento, misma dirección, a N m). Al pie,
   separado por un pelo, el estado de la copia para buscar sin señal. Bajo
   520 px el botón va debajo del campo, a lo ancho.
-- **Inicio: «¿Capita con la Red Ladera?»** `span 12`, debajo de la anterior y
-  con su misma anatomía (RN-231): campo, botón, resumen y tarjeta. Verde «Sí
-  capita», ámbar si hay una novedad o la base es de un mes anterior, ámbar «No
-  aparece en las bases cargadas» si falta alguna, y gris «No capita», que es
-  una respuesta y no un error. Al pie, separadas por un pelo, las bases por
-  EAPB como píldoras con icono, nombre y mes (al día, ámbar a medias o
-  atrasada, gris sin base): es lo que permite leer bien un «no aparece».
+- **Inicio: «¿Capita con la Red Ladera?»** `span 12`, debajo de la anterior
+  (RN-231). Rehecho el 2026-12-17 para quien está en la puerta: sello azul
+  con el escudo, título y una frase que dice qué responde; la etiqueta
+  «Número de documento» a la vista, el campo en monoespaciada con el icono
+  del documento y la ayuda («sirve cualquier tipo de documento»). El
+  resultado es un **veredicto**: carcasa teñida, disco de 48 px con el icono
+  en blanco, título a 19/800 en el tono y qué quiere decir; debajo, tarjetas
+  blancas con EAPB (en azul, 17/800), régimen, documento (monoespaciada) y
+  mes de la base. Verde «Sí capita»; ámbar si hay una novedad o la base es
+  de un mes anterior (la causa va en una nota blanca con pelo ámbar); tinta
+  «No capita», que es una respuesta y no un error; ámbar «No aparece en las
+  bases cargadas», con las EAPB en que se buscó (visto verde) y las que
+  faltan. Las bases por EAPB ya no son una fila fija de píldoras: una línea
+  al pie («5 de 7 cargadas…», punto verde o ámbar) que se despliega con «Ver
+  cuáles». Es lo único que entra con movimiento: el veredicto sube 6 px y el
+  disco crece (con movimiento reducido, sólo un fundido). Bajo 520 px la
+  ayuda sube junto a la etiqueta y el botón va a lo ancho.
 - **Formulario: una sola página larga** en el orden del instrumento, con el
   índice siempre a la vista y `scroll-margin-top` compensando lo que queda
   pegado arriba (`--tope-anclas`). Con 1240 px o más el índice es una columna

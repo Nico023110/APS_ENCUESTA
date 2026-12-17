@@ -727,22 +727,249 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 }
 .previa-copia__actualizar[hidden] { display: none; }
 
-/* ¿Capita con la Red Ladera?: de qué EAPB hay base y de qué mes. Va al pie,
-   donde la otra consulta dice qué copia tiene el teléfono: es lo que permite
-   leer bien un «no aparece». El estado se dice con el icono y con palabras,
-   no sólo con el color. */
-.capita-bases {
+/* ---- ¿Capita con la Red Ladera? (capita.js, RN-231) ----------------------
+   Rehecho el 2026-12-17 para quien está en la puerta de la casa: dice en
+   claro qué responde, pide el documento con su nombre a la vista y contesta
+   con un veredicto que se lee de un vistazo. Las bases por EAPB dejaron de
+   ser una fila fija de píldoras: van en una línea al pie que se despliega, y
+   dentro del resultado cuando hacen falta para leerlo. */
+.capita__cabecera {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-2) var(--s-3);
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: var(--s-5);
+}
+.capita__sello {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand-100);
+  color: var(--brand-600);
+  font-size: 24px;
+}
+.capita__titulos { display: grid; gap: var(--s-1); min-width: 0; padding-top: 1px; }
+.capita__explica {
+  margin: 0;
+  max-width: 68ch;
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  color: var(--ink-600);
+  text-wrap: pretty;
+}
+
+.capita__form { gap: var(--s-2); }
+.capita__etiqueta { font-size: var(--fs-label); font-weight: 600; color: var(--ink-800); }
+.capita__campo { position: relative; }
+.capita__campo-icono {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 20px;
+  color: var(--ink-400);
+  pointer-events: none;
+  transition: color var(--dur-hover) var(--ease-out);
+}
+.capita__campo:focus-within .capita__campo-icono { color: var(--brand-600); }
+/* El documento se dicta y se coteja contra el papel: monoespaciada. */
+.ya-caracterizada__campo.capita__campo input {
+  min-height: 48px;
+  padding-left: 44px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.ya-caracterizada__campo.capita__campo input::placeholder { font-family: var(--font-ui); font-weight: 400; letter-spacing: normal; }
+.capita .ya-caracterizada__buscar { min-height: 48px; padding-inline: 22px; }
+/* Consultando: el botón dice qué hace y la lupa cede su lugar al giro. */
+.capita .ya-caracterizada__buscar.is-ocupado { opacity: 0.85; }
+.capita .ya-caracterizada__buscar.is-ocupado i { display: none; }
+.capita .ya-caracterizada__buscar.is-ocupado::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: giraOcupado 0.7s linear infinite;
+}
+
+/* ---- El veredicto ---- */
+.capita__resultado { margin-top: var(--s-5); }
+.capita-veredicto {
+  --tono-fondo: var(--ok-50);
+  --tono-pelo: var(--ok-100);
+  --tono: var(--ok-600);
+  --tono-texto: var(--ok-700);
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--tono-fondo);
+  box-shadow: inset 0 0 0 1px var(--tono-pelo);
+  animation: capitaEntra 260ms var(--ease-out) both;
+}
+.capita-veredicto--aviso,
+.capita-veredicto--pendiente {
+  --tono-fondo: var(--warn-50);
+  --tono-pelo: var(--warn-100);
+  --tono: var(--warn-600);
+  --tono-texto: var(--warn-700);
+}
+/* «No capita» es una respuesta, no un error: tinta, sin rojo. */
+.capita-veredicto--no {
+  --tono-fondo: var(--ink-50);
+  --tono-pelo: var(--ink-150);
+  --tono: var(--ink-700);
+  --tono-texto: var(--ink-900);
+}
+.capita-veredicto__cabeza { display: flex; align-items: center; gap: 14px; }
+.capita-veredicto__disco {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--tono);
+  color: #fff;
+  font-size: 26px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 16px -10px var(--tono-texto);
+  animation: capitaDisco 420ms cubic-bezier(0.2, 0.9, 0.3, 1.25) 80ms both;
+}
+.capita-veredicto__textos { display: grid; gap: 3px; min-width: 0; }
+.capita-veredicto__titulo {
+  font-size: var(--fs-h2);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--tono-texto);
+  text-wrap: balance;
+}
+.capita-veredicto__texto { margin: 0; font-size: var(--fs-label); line-height: 1.5; color: var(--ink-700); text-wrap: pretty; }
+
+/* Los datos de la afiliación: tarjetas blancas sobre el tinte. */
+.capita-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+}
+.capita-dato {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 14px 11px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--sh-hair), 0 1px 2px rgba(11, 18, 32, 0.04);
+  min-width: 0;
+}
+.capita-dato dt { font-size: var(--fs-small); color: var(--ink-500); }
+.capita-dato dd {
+  margin: 0;
+  font-size: var(--fs-h3);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+.capita-dato--eapb dd { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; color: var(--brand-700); }
+.capita-dato--documento dd { font-family: var(--font-mono); font-size: 14px; font-weight: 600; padding-top: 1px; }
+
+/* Lo que pide confirmar, dentro del veredicto. */
+.capita-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--warn-100);
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  color: var(--ink-800);
+}
+.capita-nota > i { flex-shrink: 0; margin-top: 1px; font-size: 18px; color: var(--warn-700); }
+.capita-veredicto--no .capita-nota { box-shadow: inset 0 0 0 1px var(--ink-150); }
+.capita-veredicto--no .capita-nota > i { color: var(--ink-500); }
+
+/* «No aparece»: en qué EAPB se buscó y cuáles faltan. */
+.capita-donde { display: grid; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--warn-100); }
+.capita-donde__grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s-3); }
+.capita-donde__titulo { min-width: 112px; font-size: var(--fs-small); font-weight: 500; color: var(--ink-600); }
+.capita-donde__lista { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.capita-donde__eapb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 8px;
+  border-radius: var(--r-chip);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.capita-donde__eapb > i { font-size: 14px; }
+.capita-donde__eapb--buscada { background: #fff; box-shadow: inset 0 0 0 1px var(--ink-150); color: var(--ink-800); }
+.capita-donde__eapb--buscada > i { color: var(--ok-700); }
+.capita-donde__eapb--falta { background: transparent; box-shadow: inset 0 0 0 1px var(--warn-100); color: var(--warn-700); }
+
+@keyframes capitaEntra {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes capitaDisco {
+  from { opacity: 0; transform: scale(0.55); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---- Las bases por EAPB: una línea al pie que se despliega ---- */
+.capita-bases {
   margin-top: var(--s-5);
-  padding-top: var(--s-3);
+  padding-top: var(--s-2);
   border-top: 1px solid var(--ink-100);
 }
 .capita-bases[hidden] { display: none; }
-.capita-bases__titulo { font-size: var(--fs-small); color: var(--ink-500); }
-.capita-bases__lista { display: flex; flex-wrap: wrap; gap: var(--s-2); list-style: none; margin: 0; padding: 0; }
+.capita-bases__resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s-2);
+  min-height: 40px;
+  padding: 2px 6px;
+  margin: 0 -6px;
+  border-radius: var(--r-control);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--ink-500);
+  list-style: none;
+  cursor: pointer;
+}
+.capita-bases__resumen::-webkit-details-marker { display: none; }
+.capita-bases__resumen:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--brand-ring); }
+.capita-bases__punto { width: 8px; height: 8px; border-radius: 50%; background: var(--warn-600); flex-shrink: 0; }
+.capita-bases--completas .capita-bases__punto { background: var(--ok-600); }
+.capita-bases__titulo { font-weight: 600; color: var(--ink-700); }
+.capita-bases__ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--brand-600);
+}
+.capita-bases__ver > i { font-size: 14px; transition: transform var(--dur-hover) var(--ease-out); }
+.capita-bases[open] .capita-bases__ver > i { transform: rotate(180deg); }
+@media (hover: hover) and (pointer: fine) {
+  .capita-bases__resumen:hover .capita-bases__ver { color: var(--brand-700); }
+}
+.capita-bases__lista { display: flex; flex-wrap: wrap; gap: var(--s-2); list-style: none; margin: var(--s-2) 0 var(--s-1); padding: 0; }
 .capita-base {
   display: inline-flex;
   align-items: center;
@@ -764,6 +991,35 @@ code, kbd, samp, .mono { font-family: var(--font-mono); font-size: var(--fs-smal
 .capita-base--falta { background: var(--ink-50); box-shadow: inset 0 0 0 1px var(--ink-150); }
 .capita-base--falta > i,
 .capita-base--falta .capita-base__eapb { color: var(--ink-500); }
+
+@media (max-width: 520px) {
+  .capita__sello { width: 40px; height: 40px; font-size: 22px; border-radius: 12px; }
+  .capita-veredicto { padding: var(--s-4); }
+  .capita-veredicto__disco { width: 44px; height: 44px; font-size: 24px; }
+  .capita-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .capita-donde__titulo { min-width: 0; flex-basis: 100%; }
+  /* El botón baja bajo el campo: la ayuda sube junto a la etiqueta, para
+     leerse antes de escribir y no quedar suelta bajo el botón. */
+  .capita__form .ya-caracterizada__ayuda { order: 1; margin-top: -2px; }
+  .capita__form .ya-caracterizada__fila { order: 2; margin-top: 2px; }
+  .capita-veredicto__cabeza { align-items: flex-start; }
+  /* La línea de las bases en dos renglones: nombre y «Ver cuáles» arriba,
+     cuántas hay debajo. */
+  .capita-bases__resumen {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--s-2);
+    row-gap: 0;
+    padding-block: 6px;
+  }
+  .capita-bases__estado { grid-column: 2 / -1; grid-row: 2; }
+  .capita-bases__ver { grid-column: 3; grid-row: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capita-veredicto { animation-name: fadeIn; animation-duration: 0.14s; }
+  .capita-veredicto__disco { animation: none; }
+  .capita .ya-caracterizada__buscar.is-ocupado::before { animation: none; border-right-color: currentColor; opacity: 0.5; }
+}
 
 /* iOS hace zoom sobre un campo de menos de 16 px al tocarlo. */
 @media (max-width: 720px) {

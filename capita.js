@@ -8,7 +8,14 @@
    Consulta directo en la base de datos (api/poblacion_capitada.js): necesita
    internet y no deja copia en el teléfono.
 
-   Debajo se ve qué bases hay cargadas. No es un adorno: las EAPB no envían
+   El resultado es un veredicto que se lee de un vistazo (2026-12-17, a
+   pedido: «más orientado al usuario final»): el estado en color, icono y
+   palabras; qué quiere decir; y debajo, en tarjetas, la EAPB, el régimen, el
+   documento y el mes de la base. Lo que pide cuidado (una novedad, una base
+   de un mes anterior) va en una nota aparte, dentro del veredicto.
+
+   Qué bases hay cargadas se dice en una línea al pie, que se despliega, y
+   dentro del resultado cuando hace falta para leerlo: las EAPB no envían
    todas a la vez, y a quien no aparece no se le puede decir que no capita si
    falta la base de su EAPB.
 
@@ -118,7 +125,11 @@
   }
 
   function ocupar(si) {
-    $('btnConsultarCapita').disabled = si;
+    const boton = $('btnConsultarCapita');
+    boton.disabled = si;
+    boton.classList.toggle('is-ocupado', si);
+    const rotulo = boton.querySelector('span');
+    if (rotulo) rotulo.textContent = si ? 'Consultando…' : 'Consultar';
     $('panelCapita').setAttribute('aria-busy', si ? 'true' : 'false');
   }
 
@@ -179,33 +190,71 @@
     $('resultadoCapita').replaceChildren(aviso);
   }
 
-  function resumen(clase, nombreIcono, titulo, texto) {
-    const caja = elemento('div', 'previa-resumen ' + clase);
-    caja.appendChild(icono(nombreIcono));
-    const textos = elemento('div', 'previa-resumen__textos');
-    textos.appendChild(elemento('strong', 'previa-resumen__titulo', titulo));
-    textos.appendChild(elemento('p', 'previa-resumen__texto', texto));
-    caja.appendChild(textos);
+  /* El veredicto: estado (si, aviso, no, pendiente), icono, título y qué
+     quiere decir. Lo demás se le agrega debajo. */
+  function veredicto(estado, nombreIcono, titulo, texto) {
+    const caja = elemento('article', 'capita-veredicto capita-veredicto--' + estado);
+    const cabeza = elemento('div', 'capita-veredicto__cabeza');
+    const disco = elemento('span', 'capita-veredicto__disco');
+    disco.appendChild(icono(nombreIcono));
+    cabeza.appendChild(disco);
+    const textos = elemento('div', 'capita-veredicto__textos');
+    textos.appendChild(elemento('strong', 'capita-veredicto__titulo', titulo));
+    textos.appendChild(elemento('p', 'capita-veredicto__texto', texto));
+    cabeza.appendChild(textos);
+    caja.appendChild(cabeza);
     return caja;
   }
 
-  function tarjeta(a, documento) {
-    const item = elemento('li', 'previa-item');
-    item.appendChild(elemento('p', 'previa-item__direccion', a.eapb));
-    const datos = elemento('dl', 'previa-item__datos');
-    const dato = function (titulo, valor) {
+  /* Una nota dentro del veredicto: lo que pide confirmar. */
+  function nota(nombreIcono, texto) {
+    const caja = elemento('p', 'capita-nota');
+    caja.appendChild(icono(nombreIcono));
+    caja.appendChild(elemento('span', null, texto));
+    return caja;
+  }
+
+  /* Los datos de una afiliación, en tarjetas: lo que se le pregunta a la
+     persona o se coteja con su documento. */
+  function datos(a, documento) {
+    const lista = elemento('dl', 'capita-datos');
+    const dato = function (titulo, valor, clase) {
       if (!valor) return;
-      const par = elemento('div', 'previa-item__dato');
+      const par = elemento('div', 'capita-dato' + (clase ? ' ' + clase : ''));
       par.appendChild(elemento('dt', null, titulo));
       par.appendChild(elemento('dd', null, valor));
-      datos.appendChild(par);
+      lista.appendChild(par);
     };
-    dato('Documento', [a.tipoDocumento, documento].filter(Boolean).join(' '));
-    dato('Régimen', a.regimen);
-    dato('Base', mesLegible(a.mes));
-    dato('Novedad', a.novedad);
-    item.appendChild(datos);
-    return item;
+    dato('EAPB', a.eapb, 'capita-dato--eapb');
+    dato('Régimen', a.regimen || 'La base no lo dice');
+    dato('Documento', [a.tipoDocumento, documento].filter(Boolean).join(' '), 'capita-dato--documento');
+    dato('Base de', mesLegible(a.mes));
+    return lista;
+  }
+
+  /* Las EAPB en que se buscó y las que faltan, para leer un «no aparece». */
+  function dondeSeBusco(bases) {
+    const caja = elemento('div', 'capita-donde');
+    const grupo = function (titulo, nombres, clase, nombreIcono) {
+      if (!nombres.length) return;
+      const fila = elemento('div', 'capita-donde__grupo');
+      fila.appendChild(elemento('span', 'capita-donde__titulo', titulo));
+      const lista = elemento('ul', 'capita-donde__lista');
+      nombres.forEach(function (n) {
+        const item = elemento('li', 'capita-donde__eapb ' + clase);
+        item.appendChild(icono(nombreIcono));
+        item.appendChild(elemento('span', null, n));
+        lista.appendChild(item);
+      });
+      fila.appendChild(lista);
+      caja.appendChild(fila);
+    };
+    const buscadas = bases.eapbs.filter(function (e) { return e.bases.length; }).map(function (e) {
+      return e.faltan.length ? [e.nombre].concat(minusculas(e.bases.map(function (b) { return b.regimen; }))).join(' ') : e.nombre;
+    });
+    grupo('Se buscó en', buscadas, 'capita-donde__eapb--buscada', 'ph-check');
+    grupo('Falta la base de', loQueFalta(bases), 'capita-donde__eapb--falta', 'ph-minus');
+    return caja;
   }
 
   function pintarResultado(r) {
@@ -215,38 +264,45 @@
 
     if (r.capita === 'si') {
       const atrasada = r.afiliaciones.every(function (a) { return mesActual && a.mes < mesActual; });
-      const conNovedad = r.afiliaciones.some(function (a) { return a.novedad; });
+      const novedades = r.afiliaciones.filter(function (a) { return a.novedad; });
       const eapbs = r.afiliaciones.map(function (a) { return a.eapb; })
         .filter(function (e, i, todas) { return todas.indexOf(e) === i; });
-      const avisos = [
-        atrasada ? 'Es la última base que hay de esa EAPB: puede haber cambiado este mes.' : null,
-        conNovedad ? 'La EAPB anota una novedad: conviene confirmarla con ella.' : null
-      ].filter(Boolean).join(' ');
-      zona.replaceChildren(resumen(
-        avisos ? 'previa-resumen--encontrada' : 'previa-resumen--libre',
-        avisos ? 'ph-warning-circle' : 'ph-check-circle',
+      const avisa = atrasada || novedades.length > 0;
+      const caja = veredicto(avisa ? 'aviso' : 'si', avisa ? 'ph-warning' : 'ph-check',
         'Sí capita con la Red Ladera',
-        'Está en la población de ' + enumerar(eapbs) + ' de ' + mesLegible(r.afiliaciones[0].mes) + '.' + (avisos ? ' ' + avisos : '')));
-      const lista = elemento('ul', 'previa-lista');
-      r.afiliaciones.forEach(function (a) { lista.appendChild(tarjeta(a, r.documento)); });
-      zona.appendChild(lista);
+        'Está en la población de ' + enumerar(eapbs) + ' de ' +
+        mesLegible(r.afiliaciones[0].mes) + '. ' + (eapbs.length > 1 ? 'Esas EAPB la tienen' : 'Su EAPB la tiene') +
+        ' asignada a la Red de Salud de Ladera.');
+      r.afiliaciones.forEach(function (a) { caja.appendChild(datos(a, r.documento)); });
+      novedades.forEach(function (a) {
+        caja.appendChild(nota('ph-warning-circle', a.eapb + ' anota una novedad: «' + a.novedad + '». Conviene confirmarla con la EAPB: puede que ya no capite.'));
+      });
+      if (atrasada) {
+        caja.appendChild(nota('ph-clock-counter-clockwise', 'Es la última base que hay de esa EAPB: puede haber cambiado este mes. Falta la de ' + mesLegible(mesActual) + '.'));
+      }
+      zona.replaceChildren(caja);
       return;
     }
 
     if (r.capita === 'no') {
       const atrasadas = lasAtrasadas(r.bases);
-      zona.replaceChildren(resumen('previa-resumen--no', 'ph-x-circle', 'No capita con la Red Ladera',
-        'El documento ' + r.documento + ' no está en la población capitada de ninguna EAPB.' +
-        (atrasadas.length ? ' Se buscó en la última base que hay: falta la de ' + mesLegible(mesActual) + ' de ' + enumerar(atrasadas) + '.' : '')));
+      const caja = veredicto('no', 'ph-x', 'No capita con la Red Ladera',
+        'El documento ' + r.documento + ' no está en la población capitada de ninguna EAPB: ninguna se la tiene asignada a la Red de Salud de Ladera.');
+      if (atrasadas.length) {
+        caja.appendChild(nota('ph-clock-counter-clockwise', 'Se buscó en la última base que hay: falta la de ' + mesLegible(mesActual) + ' de ' + enumerar(atrasadas) + '.'));
+      }
+      zona.replaceChildren(caja);
       return;
     }
 
     /* No aparece, pero faltan bases: no es un «no». */
     const cargadas = r.bases.eapbs.some(function (e) { return e.bases.length; });
-    zona.replaceChildren(resumen('previa-resumen--encontrada', 'ph-question',
+    const caja = veredicto('pendiente', 'ph-question',
       cargadas ? 'No aparece en las bases cargadas' : 'Todavía no hay bases cargadas',
       (cargadas ? 'El documento ' + r.documento + ' no está en ellas. ' : '') +
-      'Si la persona es de ' + enumerar(faltan, 'o') + ', todavía no se puede saber: falta esa base.'));
+      'Si la persona es de ' + enumerar(faltan, 'o') + ', todavía no se puede saber: falta esa base. Pregúntele cuál es su EAPB.');
+    if (cargadas) caja.appendChild(dondeSeBusco(r.bases));
+    zona.replaceChildren(caja);
   }
 
   function pintarBases(bases) {
@@ -255,11 +311,15 @@
     hayBases = true;
     const lista = caja.querySelector('.capita-bases__lista');
     lista.replaceChildren();
+    let conBase = 0;
+    let alDiaTodas = 0;
     /* Primero las que hay. */
     bases.eapbs.slice().sort(function (a, b) { return Number(b.bases.length > 0) - Number(a.bases.length > 0); })
       .forEach(function (e) {
         const masViejo = mesMasViejo(e);
         const alDia = masViejo && masViejo >= bases.mesActual && !e.faltan.length;
+        if (masViejo) conBase++;
+        if (alDia) alDiaTodas++;
         const item = elemento('li', 'capita-base capita-base--' + (!masViejo ? 'falta' : alDia ? 'al-dia' : 'parcial'));
         item.appendChild(icono(!masViejo ? 'ph-minus-circle' : alDia ? 'ph-check-circle' : 'ph-warning-circle'));
         item.appendChild(elemento('span', 'capita-base__eapb', e.nombre));
@@ -267,6 +327,14 @@
           : (e.faltan.length ? 'sólo ' + enumerar(minusculas(e.bases.map(function (b) { return b.regimen; }))) + ', ' : '') + mesCorto(masViejo)));
         lista.appendChild(item);
       });
+    /* En una línea: cuántas hay y si están al día. */
+    const total = bases.eapbs.length;
+    const completo = alDiaTodas === total;
+    caja.classList.toggle('capita-bases--completas', completo);
+    caja.querySelector('.capita-bases__estado').textContent = completo
+      ? 'las ' + total + ' al día, ' + mesLegible(bases.mesActual)
+      : conBase + ' de ' + total + ' cargadas' + (alDiaTodas < conBase
+        ? ', ' + (conBase - alDiaTodas === 1 ? '1 incompleta o atrasada' : (conBase - alDiaTodas) + ' incompletas o atrasadas') : '');
     caja.hidden = false;
   }
 

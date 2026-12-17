@@ -168,28 +168,38 @@
            quien tiene el permiso. -->
       <section class="panel-inicio ya-caracterizada capita entra" style="--orden: 3" id="panelCapita"
                aria-labelledby="capitaTitulo" hidden>
-        <header class="panel-inicio__cabecera">
-          <h3 class="panel-inicio__titulo" id="capitaTitulo">¿Capita con la Red Ladera?</h3>
-          <p class="panel-inicio__nota">Según la población capitada que envía cada EAPB</p>
+        <header class="capita__cabecera">
+          <span class="capita__sello" aria-hidden="true"><i class="ph ph-shield-check"></i></span>
+          <div class="capita__titulos">
+            <h3 class="panel-inicio__titulo" id="capitaTitulo">¿Capita con la Red Ladera?</h3>
+            <p class="capita__explica">Con el documento, sepa si la EAPB de la persona la tiene asignada a la Red de Salud de Ladera, con qué régimen y según la base de qué mes.</p>
+          </div>
         </header>
-        <form class="ya-caracterizada__form" id="formCapita" novalidate>
+        <form class="ya-caracterizada__form capita__form" id="formCapita" novalidate>
+          <label class="capita__etiqueta" for="documentoCapita">Número de documento</label>
           <div class="ya-caracterizada__fila">
-            <div class="ya-caracterizada__campo">
+            <div class="ya-caracterizada__campo capita__campo">
+              <i class="ph ph-identification-card capita__campo-icono" aria-hidden="true"></i>
               <input type="text" id="documentoCapita" inputmode="numeric" autocomplete="off" autocapitalize="characters"
-                     spellcheck="false" enterkeyhint="search" maxlength="20" placeholder="1143…"
-                     aria-label="Número de documento de la persona" aria-describedby="ayudaCapita">
+                     spellcheck="false" enterkeyhint="search" maxlength="20" placeholder="Ej. 1144012345"
+                     aria-describedby="ayudaCapita">
             </div>
             <button type="submit" class="btn btn--primary ya-caracterizada__buscar" id="btnConsultarCapita">
-              <i class="ph ph-identification-card" aria-hidden="true"></i><span>Consultar</span>
+              <i class="ph ph-magnifying-glass" aria-hidden="true"></i><span>Consultar</span>
             </button>
           </div>
-          <p class="ya-caracterizada__ayuda" id="ayudaCapita">Número de documento de la persona, sin puntos.</p>
+          <p class="ya-caracterizada__ayuda" id="ayudaCapita">Sin puntos ni espacios. Sirve cualquier tipo de documento: cédula, tarjeta de identidad, registro civil, PPT…</p>
         </form>
-        <div class="ya-caracterizada__resultado" id="resultadoCapita" aria-live="polite"></div>
-        <div class="capita-bases" id="basesCapita" hidden>
-          <span class="capita-bases__titulo" id="basesCapitaTitulo">Bases por EAPB</span>
+        <div class="ya-caracterizada__resultado capita__resultado" id="resultadoCapita" aria-live="polite"></div>
+        <details class="capita-bases" id="basesCapita" hidden>
+          <summary class="capita-bases__resumen">
+            <span class="capita-bases__punto" aria-hidden="true"></span>
+            <span class="capita-bases__titulo" id="basesCapitaTitulo">Bases por EAPB</span>
+            <span class="capita-bases__estado"></span>
+            <span class="capita-bases__ver">Ver cuáles<i class="ph ph-caret-down" aria-hidden="true"></i></span>
+          </summary>
           <ul class="capita-bases__lista" aria-labelledby="basesCapitaTitulo"></ul>
-        </div>
+        </details>
       </section>
 
       <!-- Población por EAPB (RN-234): de las personas caracterizadas en las
