@@ -2211,6 +2211,9 @@
       <button type="button" class="reportes-menu__item" data-reporte="excel">
         <i class="ph ph-microsoft-excel-logo" aria-hidden="true"></i><span>Fichas en Excel</span>
       </button>
+      <button type="button" class="reportes-menu__item" data-reporte="pdf">
+        <i class="ph ph-file-pdf" aria-hidden="true"></i><span>Fichas en PDF</span>
+      </button>
       <button type="button" class="reportes-menu__item" data-reporte="siaps">
         <i class="ph ph-file-text" aria-hidden="true"></i><span>Archivo plano SI-APS</span>
       </button>
@@ -2339,6 +2342,103 @@
           </p>
         </form>
         <p class="empty-state reporte__error" id="excelError" hidden role="alert"></p>
+      </div>
+    </div>
+
+    <!-- RN-235 — Fichas en PDF, en lote (fichas.pdf): un PDF por integrante
+         para su historia clínica o uno por ficha completa. Lo pinta
+         reporte.js; los genera /api/fichas_pdf. -->
+    <div class="descarga" id="descargaPdf" data-descarga="pdf" hidden>
+      <header class="reportes-cabecera">
+        <div class="reportes-cabecera__textos">
+          <div class="descarga__titular">
+            <span class="descarga__icono descarga__icono--pdf" aria-hidden="true"><i class="ph ph-file-pdf"></i></span>
+            <h2 class="reportes-cabecera__titulo" id="pdfTitulo">Fichas en PDF</h2>
+          </div>
+          <p class="reportes-cabecera__sub">Las fichas de caracterización en PDF, muchas a la vez: una por integrante, para subirla a su historia clínica, o la ficha completa.</p>
+          <p class="reportes-cabecera__sub" id="pdfAlcance" hidden></p>
+        </div>
+      </header>
+      <div class="card">
+        <form id="formPdf" novalidate>
+          <p class="descarga__etiqueta" id="pdfModoTitulo">Qué archivos</p>
+          <div class="radio-group radio-group--columna descarga__modos" role="radiogroup" aria-labelledby="pdfModoTitulo">
+            <label class="radio-pill descarga__modo">
+              <input type="radio" name="pdfModo" value="persona" checked>
+              <span class="descarga__modo-texto">
+                <strong>Un PDF por integrante</strong>
+                <span class="descarga__modo-detalle">Para su historia clínica: su vivienda, su familia y lo suyo, sin datos de los demás integrantes. Se llama con su documento y la fecha de caracterización.</span>
+              </span>
+            </label>
+            <label class="radio-pill descarga__modo">
+              <input type="radio" name="pdfModo" value="ficha">
+              <span class="descarga__modo-texto">
+                <strong>Un PDF por ficha completa</strong>
+                <span class="descarga__modo-detalle">Toda la ficha, como la hoja impresa. Se llama con el código de la ficha.</span>
+              </span>
+            </label>
+          </div>
+
+          <div class="productividad__rapidos descarga__rapidos" role="group" aria-label="Período">
+            <button type="button" class="opcion-periodo" data-periodo-pdf="mes" aria-pressed="false">Este mes</button>
+            <button type="button" class="opcion-periodo" data-periodo-pdf="mes-anterior" aria-pressed="true">Mes anterior</button>
+            <button type="button" class="opcion-periodo" data-periodo-pdf="anio" aria-pressed="false">Últimos 12 meses</button>
+          </div>
+          <div class="form-grid form-grid--2col">
+            <div class="field" data-campo="desde">
+              <label for="pdfDesde">Desde *</label>
+              <input type="date" id="pdfDesde" name="desde" required>
+            </div>
+            <div class="field" data-campo="hasta">
+              <label for="pdfHasta">Hasta *</label>
+              <input type="date" id="pdfHasta" name="hasta" required>
+            </div>
+            <div class="field" data-campo="ebs">
+              <label for="pdfEbs">EBS</label>
+              <select id="pdfEbs" name="ebs"><option value="">Todos los EBS</option></select>
+            </div>
+            <div class="field" data-campo="territorio">
+              <label for="pdfTerritorio">Territorio</label>
+              <select id="pdfTerritorio" name="territorio"><option value="">Todos los territorios</option></select>
+            </div>
+            <div class="field" data-campo="responsable">
+              <label for="pdfResponsable">Quién caracterizó</label>
+              <select id="pdfResponsable" name="responsable"><option value="">Todo el personal</option></select>
+            </div>
+            <div class="field" data-campo="buscar">
+              <label for="pdfBuscar">Documento o código de ficha</label>
+              <input type="text" id="pdfBuscar" name="buscar" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Todas las personas">
+            </div>
+          </div>
+          <p class="field-hint reporte__criterio" id="pdfCriterio">Por integrante entra cada persona cuya fecha de caracterización está en el período: la de la visita en que se le caracterizó. Por ficha, las fichas con alguna visita en el período. Sólo salen las fichas con consentimiento que usted puede imprimir.</p>
+
+          <div class="descarga__contenido">
+            <p class="descarga__etiqueta" id="pdfCuentaTitulo">Qué sale con estos filtros</p>
+            <div class="reporte__cifras descarga__cifras" id="pdfCifras" aria-live="polite" aria-labelledby="pdfCuentaTitulo"></div>
+            <ul class="descarga__avisos" id="pdfAvisos" hidden></ul>
+          </div>
+
+          <div class="descarga__pie">
+            <p class="descarga__archivo descarga__archivo--pdf">
+              <i class="ph ph-file-zip" aria-hidden="true" id="pdfIconoArchivo"></i>
+              <span><span id="pdfGuardaComo">Se guarda como</span> <span class="mono descarga__nombre" id="pdfNombre">—</span></span>
+            </p>
+            <div class="descarga__acciones">
+              <button type="button" class="btn btn--ghost" id="btnPdfCancelar" hidden>
+                <i class="ph ph-x-circle" aria-hidden="true"></i><span>Cancelar</span>
+              </button>
+              <button type="submit" class="btn btn--primary" id="btnPdfDescargar" disabled>
+                <i class="ph ph-download-simple" aria-hidden="true"></i><span>Descargar PDF</span>
+              </button>
+            </div>
+          </div>
+          <p class="descarga__progreso" id="pdfProgreso" role="status" hidden></p>
+          <p class="descarga__sensible">
+            <i class="ph ph-lock-simple" aria-hidden="true"></i>
+            <span>Contienen datos personales y sensibles de salud. La descarga queda registrada con cada persona que incluye.</span>
+          </p>
+        </form>
+        <p class="empty-state reporte__error" id="pdfError" hidden role="alert"></p>
       </div>
     </div>
 

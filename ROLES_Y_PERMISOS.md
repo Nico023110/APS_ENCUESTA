@@ -126,6 +126,7 @@ sesión.
 | `auditoria.ver` — `aud.evento`, `aud.acceso_sensible`, `aps.intento_acceso` | — | — | Sí | Sí | Sí |
 | `reporte.generar` — archivo plano APS124CCFP para PISIS (RN‑227) | — | — | Sí | Sí | Sí |
 | `fichas.excel` — las fichas de un período en Excel; el personal asistencial, sólo las de su EBS y los que apoya (2026-12-16) | Sí | Sí | Sí | Sí | Sí |
+| `fichas.pdf` — fichas en PDF en lote, una por integrante o la ficha completa; sólo las que el rol ya imprime una a una (RN‑235, 2026-12-21) | Sí | Sí | Sí | Sí | Sí |
 | `productividad.ver` — reportes de productividad: cuentas por EBS, comuna, persona y fecha | — | — | Sí | Sí | Sí |
 | `productividad.ver.propia` — la misma vista acotada: sus fichas y el total de su EBS | Sí | Sí | — | — | — |
 
@@ -241,11 +242,21 @@ para el primer administrador o maestro y usa el mismo módulo
 (`api/_usuarios.js`).
 
 El apartado **Reportes** se abre desde el mismo menú («Reportes») para quien
-tiene `productividad.ver`, `productividad.ver.propia`, `reporte.generar` o
-`fichas.excel`: la coordinación, el administrador y el maestro, y desde
+tiene `productividad.ver`, `productividad.ver.propia`, `reporte.generar`,
+`fichas.excel` o `fichas.pdf`: la coordinación, el administrador y el maestro, y desde
 2026-11-12 todo el personal asistencial, que ve allí su productividad y, desde
 2026-12-16, las fichas en Excel de su EBS. Su menú lateral lleva al tablero de población,
 a la productividad y a las descargas, y sólo muestra lo que el rol puede ver.
+
+Las **Fichas en PDF** (`fichas.pdf`, RN‑235) son para todos los roles desde
+el 2026-12-21, a pedido: la hoja de «Imprimir» (RN‑232) de muchas fichas a la
+vez, un PDF por integrante —con su documento y la fecha de su caracterización
+por nombre, para subirlo a su historia clínica— o uno por ficha completa. Cada
+rol baja sólo las fichas que ya imprime una a una: la misma regla
+(`roles.accesoAFichaCompleta`) decide las dos, en el servidor
+(`/api/fichas_pdf`). Cada persona incluida queda en `aud.acceso_sensible`
+(grupo `impresion_lote`) antes de entregar nada, y la descarga en `aud.evento`.
+«Quién caracterizó» nombra a los colegas sólo a quien tiene `productividad.ver`.
 
 Las **Fichas en Excel** (`fichas.excel`) son para todos los roles desde el
 2026-12-16, a pedido. Quien ve todas las fichas (`ficha.ver.todas`) baja todas

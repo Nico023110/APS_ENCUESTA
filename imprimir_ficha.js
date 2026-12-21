@@ -315,6 +315,14 @@ var FICHA_IMPRESA = (function () {
         const contexto = m.contextoIntegrante(integrante, e);
         const edad = contexto.edadMeses === null ? null
           : m.describirEdad(m.calcularEdad(integrante.fechaNacimiento, e.fechaDiligenciamiento));
+        /* Su fecha de caracterización: la de la visita en que se le
+           caracterizó. Quien llegó en una visita posterior (RN-051) tiene la
+           de esa visita, que trae el servidor; si esa visita no aparece, la
+           de la ficha, igual que api/_fichas_pdf.js al elegir por período. */
+        const suVisita = Number(integrante.visitaNumero) > 1 ? Number(integrante.visitaNumero) : 1;
+        const deSuVisita = suVisita > 1
+          ? (extra.visitas || []).find(function (v) { return Number(v.numero) === suVisita; }) : null;
+        const fechaIso = (deSuVisita && deSuVisita.fecha) || e.fechaDiligenciamiento || null;
         const persona = {
           numero: i + 1,
           familia: f + 1,
@@ -326,6 +334,8 @@ var FICHA_IMPRESA = (function () {
           sexo: t.valor('CAT_SEXO', integrante.sexo),
           rol: t.valor('CAT_ROL_FAMILIAR', integrante.rolFamiliar),
           visita: Number(integrante.visitaNumero) > 1 ? Number(integrante.visitaNumero) : null,
+          fechaIso: fechaIso,
+          fechaCaracterizacion: fecha(fechaIso),
           plan: integrante.planPersona || null,
           integrante: integrante,
           subsecciones: subsecciones('integrante', integrante,
@@ -455,7 +465,12 @@ var FICHA_IMPRESA = (function () {
         plan: PLAN[a.plan] || null,
         plazo: a.plazoDias ? cantidad(a.plazoDias, 'día', 'días') : null,
         sivigila: a.notificaSivigila === true,
-        conConducta: !abiertas.has(clave(a))
+        conConducta: !abiertas.has(clave(a)),
+        /* De quién es (no se imprime): la hoja de una persona sólo lleva
+           las suyas, las de su familia y las de la vivienda. */
+        ruta: a.ruta || null,
+        referencia: a.referencia || null,
+        nivel: a.plan || null
       };
     });
 
@@ -484,20 +499,19 @@ var FICHA_IMPRESA = (function () {
       avisos.push((pendientes === 1 ? 'Falta 1 integrante' : 'Faltan ' + pendientes + ' integrantes') +
         ' por caracterizar (' + (pendientes === 1 ? 'declarado' : 'declarados') + ' en el ítem 51).');
     }
-    if (plan && plan.pendiente) {
-      avisos.push('Plan de cuidado pendiente' + (plan.alertasSinConducta > 0
-        ? ': ' + cantidad(plan.alertasSinConducta, 'alerta sin conducta registrada.', 'alertas sin conducta registrada.') : '.'));
-    }
+    /* Hasta aquí, lo que vale para todo el que está en la ficha. Lo que sigue
+       depende de qué personas trae la hoja: la de una sola persona lo vuelve
+       a contar (paraUnaPersona). */
+    const avisosGenerales = avisos.slice();
+    if (plan && plan.pendiente) avisos.push(avisoDelPlan(plan.alertasSinConducta));
+    let sinRespuesta = 0;
     if (faltantes.size > 0) {
-      const sinResp = partes.reduce(function (n, p) {
+      sinRespuesta = partes.reduce(function (n, p) {
         return n + contarFaltas(p.subsecciones);
       }, 0) + bloquesDeFamilia.reduce(function (n, f) {
         return n + contarFaltas(f.subsecciones) + f.personas.reduce(function (k, p) { return k + contarFaltas(p.subsecciones); }, 0);
       }, 0);
-      if (sinResp > 0) {
-        avisos.push(sinResp === 1 ? 'Hay 1 pregunta obligatoria sin respuesta: está marcada «Sin respuesta».'
-          : 'Hay ' + sinResp + ' preguntas obligatorias sin respuesta: están marcadas «Sin respuesta».');
-      }
+      if (sinRespuesta > 0) avisos.push(avisoDeFaltas(sinRespuesta));
     }
 
     const perfil = e.perfilProfesional === 'otro' ? (e.perfilProfesionalOtro || 'Otro')
@@ -548,6 +562,8 @@ var FICHA_IMPRESA = (function () {
       modificadaEl: (Array.isArray(e.fechasModificacion) ? e.fechasModificacion : []).map(function (f) { return fechaHora(f) || fecha(f); }).filter(Boolean),
       resumen: ordenarResumen(resumen),
       avisos: avisos,
+      avisosGenerales: avisosGenerales,
+      sinRespuesta: sinRespuesta,
       visitas: visitas,
       partes: partes,
       familias: bloquesDeFamilia,
@@ -567,7 +583,81 @@ var FICHA_IMPRESA = (function () {
     return subs.reduce(function (n, s) { return n + s.respuestas.filter(function (r) { return r.falta; }).length; }, 0);
   }
 
+  function avisoDelPlan(sinConducta) {
+    return 'Plan de cuidado pendiente' + (sinConducta > 0
+      ? ': ' + cantidad(sinConducta, 'alerta sin conducta registrada.', 'alertas sin conducta registrada.') : '.');
+  }
+
+  function avisoDeFaltas(n) {
+    return n === 1 ? 'Hay 1 pregunta obligatoria sin respuesta: está marcada «Sin respuesta».'
+      : 'Hay ' + n + ' preguntas obligatorias sin respuesta: están marcadas «Sin respuesta».';
+  }
+
   function ordenarResumen(resumen) { return enRenglones(resumen); }
+
+  /* -----------------------------------------------------------------------
+     RN-235 — La hoja de una sola persona, para su historia clínica
+     -----------------------------------------------------------------------
+     De la ficha entera, lo que comparte con los suyos —la vivienda (partes 1
+     a 3), su familia (parte 4) y el plan de las dos— y lo suyo (parte 5 y su
+     plan). Nada de lo propio de los demás integrantes: ni sus respuestas, ni
+     sus alertas, ni su plan, ni sus nombres en la lista de quiénes están. Sus
+     datos de salud no van a la historia clínica de otra persona.
+     ----------------------------------------------------------------------- */
+
+  /* ¿La alerta es de la vivienda, de su familia o suya? Por la ruta que le
+     da el motor (familias[f].integrantes[i]…); sin ruta, por la referencia
+     («Familia 1», «Familia 1 · Nombre»). Ante la duda, no va. */
+  function alertaDeLaPersona(alerta, f, i, nombre) {
+    const ruta = alerta.ruta || '';
+    if (/^familias\[/.test(ruta)) {
+      const suya = 'familias[' + f + '].integrantes[' + i + ']';
+      if (ruta === suya || ruta.indexOf(suya + '.') === 0) return true;
+      if (/^familias\[\d+\]\.integrantes\[/.test(ruta)) return false;
+      const deSuFamilia = 'familias[' + f + ']';
+      return ruta === deSuFamilia || ruta.indexOf(deSuFamilia + '.') === 0 || ruta.indexOf(deSuFamilia + '[') === 0;
+    }
+    if (ruta) return true;   // planVivienda y demás rutas de la vivienda
+    const referencia = alerta.referencia || '';
+    if (!referencia) return alerta.nivel !== 'persona';
+    const familia = 'Familia ' + (f + 1);
+    return referencia === familia || referencia === familia + ' · ' + nombre;
+  }
+
+  function paraUnaPersona(modelo, indice) {
+    const persona = modelo.personas[indice];
+    if (!persona) return null;
+    const f = persona.familia - 1;
+    const i = persona.numero - 1;
+    /* De los demás, sólo cuántos son: ni nombres ni documentos. */
+    const familia = Object.assign({}, modelo.familias[f], {
+      personas: [persona], personasTotal: modelo.familias[f].personas.length
+    });
+    const alertas = modelo.alertas.filter(function (a) { return alertaDeLaPersona(a, f, i, persona.nombre); });
+
+    const sinRespuesta = modelo.partes.reduce(function (n, p) { return n + contarFaltas(p.subsecciones); }, 0) +
+      contarFaltas(familia.subsecciones) + contarFaltas(persona.subsecciones);
+    const sinConducta = alertas.filter(function (a) { return !a.conConducta; }).length;
+    const avisos = modelo.avisosGenerales.slice();
+    if (sinConducta > 0) avisos.push(avisoDelPlan(sinConducta));
+    if (sinRespuesta > 0) avisos.push(avisoDeFaltas(sinRespuesta));
+
+    const cuenta = function (prioridad) { return alertas.filter(function (a) { return a.prioridad === prioridad; }).length; };
+    return Object.assign({}, modelo, {
+      persona: persona,
+      avisos: avisos,
+      avisosGenerales: modelo.avisosGenerales.slice(),
+      sinRespuesta: sinRespuesta,
+      familias: [familia],
+      personas: [persona],
+      alertas: alertas,
+      riesgo: modelo.riesgo ? Object.assign({}, modelo.riesgo, {
+        inmediatas: cuenta('inmediata'), prioritarias: cuenta('prioritaria'), regulares: cuenta('regular')
+      }) : null,
+      planesFamilia: [modelo.planesFamilia[f]].filter(Boolean),
+      planesPersona: [modelo.planesPersona[indice]].filter(Boolean)
+    });
+  }
 
   /* =======================================================================
      2. PINTAR
@@ -923,7 +1013,7 @@ var FICHA_IMPRESA = (function () {
   }
 
   return {
-    armar: armar, pintar: pintar, estiloDePagina: estiloDePagina,
+    armar: armar, pintar: pintar, estiloDePagina: estiloDePagina, paraUnaPersona: paraUnaPersona,
     cadenaCss: cadenaCss, fecha: fecha, fechaHora: fechaHora, rangos: rangos
   };
 })();

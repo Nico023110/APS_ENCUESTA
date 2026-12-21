@@ -1,13 +1,15 @@
 /* =========================================================
    Encuesta_APS — Descargas (vista «reporte»)
    ---------------------------------------------------------
-   Las fichas en Excel y el archivo plano APS124CCFP del anexo técnico para
-   PISIS. El Excel lo tienen todos los roles (fichas.excel, desde 2026-12-16):
-   el personal asistencial baja sólo las fichas de su EBS y los que apoya, y
-   el servidor lo hace cumplir. El plano, sólo quienes tienen reporte.generar
-   (coordinación, administrador y maestro). Es la vista «Descargas» del apartado «Reportes»:
-   cada descarga tiene su ítem en el menú lateral (tableros.js) y se ve una a
-   la vez; abrir('excel') o abrir('siaps').
+   Las fichas en Excel, las fichas en PDF y el archivo plano APS124CCFP del
+   anexo técnico para PISIS. El Excel lo tienen todos los roles
+   (fichas.excel, desde 2026-12-16): el personal asistencial baja sólo las
+   fichas de su EBS y los que apoya, y el servidor lo hace cumplir. Los PDF
+   (fichas.pdf, RN-235), todos los roles, con la regla de la impresión de una
+   ficha. El plano, sólo quienes tienen reporte.generar (coordinación,
+   administrador y maestro). Es la vista «Descargas» del apartado
+   «Reportes»: cada descarga tiene su ítem en el menú lateral (tableros.js) y
+   se ve una a la vez; abrir('excel'), abrir('pdf') o abrir('siaps').
 
    Todo contra /api/reporte_sispro (POST):
      Revisar            el resumen: cuántos registros saldrían y qué
@@ -16,6 +18,11 @@
      Descargar archivo  el .TXT, que luego se firma digitalmente fuera de la
                         aplicación y se carga en PISIS.
      Descargar Excel    las fichas del período, legibles, en un .xlsx.
+
+   Y contra /api/fichas_pdf (POST), las fichas en PDF: el resumen se pide a
+   cada cambio de filtro (cuántos archivos saldrían y las opciones de los
+   demás filtros, sin datos de personas) y la descarga llega como un ZIP que
+   se va recibiendo, o como el PDF mismo si es uno solo.
 
    Todo lo que viene del servidor se pinta con textContent.
    ========================================================= */
@@ -27,8 +34,12 @@
 
   const $ = function (id) { return document.getElementById(id); };
 
+  /* El aviso breve de la aplicación (app.js), en la esquina y sin velo; el
+     toast de SweetAlert hereda el fondo oscuro de sus ventanas modales. */
   function avisar(texto, tipo) {
-    if (typeof Swal !== 'undefined') {
+    if (typeof mostrarAvisoBreve === 'function' && document.getElementById('toastContainer')) {
+      mostrarAvisoBreve(texto, tipo || 'info');
+    } else if (typeof Swal !== 'undefined') {
       Swal.fire({
         toast: true, position: 'top-end', icon: tipo || 'info', title: texto,
         showConfirmButton: false, timer: 2800, timerProgressBar: true,
@@ -273,18 +284,35 @@
     }
   }
 
-  /* Baja la respuesta como archivo con el nombre que manda el servidor. */
-  async function guardarComoArchivo(respuesta, nombrePorDefecto) {
-    const nombre = respuesta.headers.get('X-Nombre-Archivo') || nombrePorDefecto;
-    const url = URL.createObjectURL(await respuesta.blob());
+  /* Guarda lo descargado con el nombre que se le da. `esperaMs`: cuánto
+     dura el enlace temporal; un ZIP grande tarda más en copiarse. */
+  function guardarBlob(contenido, nombre, esperaMs) {
+    const url = URL.createObjectURL(contenido);
     const enlace = document.createElement('a');
     enlace.href = url;
     enlace.download = nombre;
     document.body.appendChild(enlace);
     enlace.click();
     enlace.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setTimeout(function () { URL.revokeObjectURL(url); }, esperaMs || 1000);
+  }
+
+  /* Baja la respuesta como archivo con el nombre que manda el servidor. */
+  async function guardarComoArchivo(respuesta, nombrePorDefecto) {
+    const nombre = respuesta.headers.get('X-Nombre-Archivo') || nombrePorDefecto;
+    guardarBlob(await respuesta.blob(), nombre);
     return nombre;
+  }
+
+  /* El nombre de un archivo, que en pantallas angostas se parte después de
+     un «_», no a mitad de una fecha. */
+  function nombreConCortes(destino, nombre) {
+    destino.textContent = '';
+    nombre.split('_').forEach(function (parte, i, partes) {
+      const ultima = i === partes.length - 1;
+      destino.appendChild(document.createTextNode(ultima ? parte : parte + '_'));
+      if (!ultima) destino.appendChild(document.createElement('wbr'));
+    });
   }
 
   /* ---------------------------------------------------------
@@ -311,14 +339,7 @@
     const nombre = desde && hasta && desde <= hasta
       ? 'Fichas_caracterizacion_' + desde.replace(/-/g, '') + '_' + hasta.replace(/-/g, '') + '.xlsx'
       : '—';
-    /* En pantallas angostas el nombre se parte después de un «_», no a mitad de una fecha. */
-    const destino = $('excelNombre');
-    destino.textContent = '';
-    nombre.split('_').forEach(function (parte, i, partes) {
-      const ultima = i === partes.length - 1;
-      destino.appendChild(document.createTextNode(ultima ? parte : parte + '_'));
-      if (!ultima) destino.appendChild(document.createElement('wbr'));
-    });
+    nombreConCortes($('excelNombre'), nombre);
   }
 
   function fijarPeriodoExcel(clave) {
@@ -360,28 +381,366 @@
   }
 
   /* ---------------------------------------------------------
+     Fichas en PDF (RN-235)
+     ---------------------------------------------------------
+     Un PDF por integrante, para subirlo a su historia clínica, o uno por
+     ficha completa, de muchas fichas a la vez. Qué entra y quién puede
+     llevárselo lo decide el servidor (api/_fichas_pdf.js): aquí sólo se
+     piden el resumen y el archivo. */
+
+  /* Doce meses hasta hoy: el servidor admite hasta un año. */
+  function ultimoAnio() {
+    const hoy = new Date();
+    return { desde: fechaIso(new Date(hoy.getFullYear() - 1, hoy.getMonth(), hoy.getDate() + 1)), hasta: fechaIso(hoy) };
+  }
+
+  const PERIODOS_PDF = { mes: mesActual, 'mes-anterior': mesAnterior, anio: ultimoAnio };
+  const FILTROS_PDF = ['pdfEbs', 'pdfTerritorio', 'pdfResponsable'];
+
+  /* turno: el último resumen pedido (uno viejo que llega tarde no se pinta);
+     control: la descarga en curso, para cancelarla. */
+  const pdf = { turno: 0, espera: null, resumen: null, control: null, combos: {}, vigia: null, bloqueada: false };
+
+  function numero(n) { return Number(n || 0).toLocaleString('es-CO'); }
+
+  function megas(bytes) {
+    return (bytes / 1048576).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
+  }
+
+  function codigosDeSusEbs() {
+    const u = SESION.usuario() || {};
+    return [u.equipoCodigo].concat(Array.isArray(u.equiposApoyoCodigos) ? u.equiposApoyoCodigos : [])
+      .filter(function (c, i, lista) { return c && lista.indexOf(c) === i; });
+  }
+
+  function modoPdf() {
+    const elegido = document.querySelector('input[name="pdfModo"]:checked');
+    return elegido ? elegido.value : 'persona';
+  }
+
+  function filtrosPdf() {
+    return {
+      modo: modoPdf(), desde: $('pdfDesde').value, hasta: $('pdfHasta').value,
+      ebs: $('pdfEbs').value, territorio: $('pdfTerritorio').value, responsable: $('pdfResponsable').value,
+      buscar: $('pdfBuscar').value.trim()
+    };
+  }
+
+  function mostrarErrorPdf(texto) {
+    $('pdfError').textContent = texto;
+    $('pdfError').hidden = !texto;
+  }
+
+  function problemaDelPeriodoPdf(f) {
+    if (!f.desde || !f.hasta) return 'Indique las dos fechas del período.';
+    if (f.desde > f.hasta) return 'La fecha inicial es posterior a la final.';
+    if ((new Date(f.hasta) - new Date(f.desde)) / 86400000 >= 366) return 'El período no puede superar un año.';
+    return null;
+  }
+
+  function avancePdf(texto) {
+    $('pdfProgreso').textContent = texto || '';
+    $('pdfProgreso').hidden = !texto;
+  }
+
+  /* Las opciones que manda el servidor (las que hay en el período con los
+     demás filtros puestos). Lo elegido se conserva aunque ya no aparezca:
+     así se puede quitar. */
+  function llenarOpcionesPdf(select, opciones, todos) {
+    const actual = select.value;
+    const textoActual = select.selectedIndex >= 0 ? select.options[select.selectedIndex].textContent : actual;
+    select.textContent = '';
+    const primera = elemento('option', null, todos);
+    primera.value = '';
+    select.appendChild(primera);
+    opciones.forEach(function (o) {
+      const opcion = elemento('option', null, o.texto);
+      opcion.value = o.valor;
+      select.appendChild(opcion);
+    });
+    if (actual && !opciones.some(function (o) { return o.valor === actual; })) {
+      const opcion = elemento('option', null, textoActual);
+      opcion.value = actual;
+      select.appendChild(opcion);
+    }
+    select.value = actual;
+    if (pdf.combos[select.id]) pdf.combos[select.id]();
+  }
+
+  function puedeDescargarPdf() {
+    const r = pdf.resumen;
+    return Boolean(r) && r.archivos > 0 && r.archivos <= r.maximo && !pdf.control;
+  }
+
+  function pintarResumenPdf(r) {
+    pdf.resumen = r;
+    const porPersona = r.modo === 'persona';
+
+    const cifras = $('pdfCifras');
+    cifras.textContent = '';
+    cifras.appendChild(cifra(numero(r.archivos), porPersona ? 'PDF, uno por integrante' : 'PDF, uno por ficha'));
+    if (porPersona) cifras.appendChild(cifra(numero(r.fichas), r.fichas === 1 ? 'ficha' : 'fichas'));
+    else cifras.appendChild(cifra(numero(r.personas), r.personas === 1 ? 'persona en ella' : 'personas en ellas'));
+
+    const avisos = [];
+    if (r.archivos === 0) avisos.push('Con estos filtros no hay fichas que usted pueda imprimir en el período.');
+    if (r.archivos > r.maximo) {
+      avisos.push('Son ' + numero(r.archivos) + ' archivos y una descarga admite hasta ' + numero(r.maximo) +
+        '. Acote el período o filtre por EBS o territorio.');
+    }
+    if (r.sinDocumento > 0) {
+      avisos.push((r.sinDocumento === 1 ? '1 persona no tiene' : numero(r.sinDocumento) + ' personas no tienen') +
+        ' número de documento: su archivo empieza por «SIN-DOCUMENTO» y lleva el código de la ficha.');
+    }
+    if (r.ajenas > 0) {
+      avisos.push((r.ajenas === 1 ? '1 ficha del período no entra: la diligenció' : numero(r.ajenas) +
+        ' fichas del período no entran: las diligenció') + ' otra persona de su EBS. Las imprime quien las diligenció o la coordinación.');
+    }
+    const lista = $('pdfAvisos');
+    lista.textContent = '';
+    avisos.forEach(function (texto) {
+      const item = elemento('li', 'reporte__aviso');
+      item.appendChild(elemento('i', 'ph ph-warning')).setAttribute('aria-hidden', 'true');
+      item.appendChild(elemento('span', null, texto));
+      lista.appendChild(item);
+    });
+    lista.hidden = avisos.length === 0;
+
+    const varios = r.archivos > 1;
+    $('pdfIconoArchivo').className = 'ph ' + (varios ? 'ph-file-zip' : 'ph-file-pdf');
+    $('pdfGuardaComo').textContent = r.archivos === 1 ? 'Se guarda como un PDF:' : 'Se guarda como';
+    nombreConCortes($('pdfNombre'), varios ? r.nombreArchivo
+      : r.archivos === 1 ? (porPersona ? 'documento_AAAAMMDD.pdf' : 'código-de-la-ficha.pdf') : '—');
+
+    const boton = $('btnPdfDescargar');
+    boton.querySelector('span').textContent = varios ? 'Descargar ' + numero(r.archivos) + ' PDF' : 'Descargar PDF';
+    boton.disabled = !puedeDescargarPdf();
+
+    const o = r.opciones || {};
+    llenarOpcionesPdf($('pdfEbs'), (o.ebs || []).map(function (c) { return { valor: c, texto: c }; }), 'Todos los EBS');
+    llenarOpcionesPdf($('pdfTerritorio'), (o.territorios || []).map(function (t) {
+      return { valor: t.codigo, texto: t.nombre ? t.codigo + ' — ' + t.nombre : t.codigo };
+    }), 'Todos los territorios');
+    llenarOpcionesPdf($('pdfResponsable'), (o.responsables || []).map(function (p) {
+      return { valor: String(p.id), texto: p.nombre };
+    }), 'Todo el personal');
+  }
+
+  function sinResumenPdf() {
+    pdf.resumen = null;
+    $('pdfCifras').textContent = '';
+    $('pdfAvisos').textContent = '';
+    $('pdfAvisos').hidden = true;
+    nombreConCortes($('pdfNombre'), '—');
+    $('btnPdfDescargar').disabled = true;
+  }
+
+  async function resumirPdf() {
+    const f = filtrosPdf();
+    const turno = ++pdf.turno;
+    const problema = problemaDelPeriodoPdf(f);
+    if (problema) { sinResumenPdf(); mostrarErrorPdf(problema); return; }
+    mostrarErrorPdf('');
+    $('formPdf').setAttribute('aria-busy', 'true');
+    try {
+      const respuesta = await fetch('/api/fichas_pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ formato: 'resumen' }, f))
+      });
+      if (turno !== pdf.turno) return;
+      if (!respuesta.ok) throw new Error(await errorDe(respuesta));
+      const r = await respuesta.json();
+      if (turno !== pdf.turno) return;
+      pintarResumenPdf(r);
+    } catch (error) {
+      if (turno !== pdf.turno) return;
+      sinResumenPdf();
+      mostrarErrorPdf('No fue posible revisar qué sale con estos filtros: ' + error.message);
+    } finally {
+      if (turno === pdf.turno && !pdf.control) $('formPdf').setAttribute('aria-busy', 'false');
+    }
+  }
+
+  /* Cada cambio de filtro pide el resumen; varios seguidos, uno solo. */
+  function pedirResumenPdf(demoraMs) {
+    clearTimeout(pdf.espera);
+    pdf.espera = setTimeout(resumirPdf, demoraMs === undefined ? 250 : demoraMs);
+  }
+
+  function alCambiarPeriodoPdf() {
+    const desde = $('pdfDesde').value;
+    const hasta = $('pdfHasta').value;
+    document.querySelectorAll('[data-periodo-pdf]').forEach(function (boton) {
+      const p = PERIODOS_PDF[boton.dataset.periodoPdf]();
+      boton.setAttribute('aria-pressed', p.desde === desde && p.hasta === hasta ? 'true' : 'false');
+    });
+  }
+
+  function fijarPeriodoPdf(clave) {
+    const p = PERIODOS_PDF[clave]();
+    $('pdfDesde').value = p.desde;
+    $('pdfHasta').value = p.hasta;
+    alCambiarPeriodoPdf();
+  }
+
+  function pdfOcupado(activo) {
+    ['pdfDesde', 'pdfHasta', 'pdfBuscar'].concat(FILTROS_PDF).forEach(function (id) {
+      $(id).disabled = activo;
+      if ($(id + 'Buscar')) $(id + 'Buscar').disabled = activo;
+    });
+    document.querySelectorAll('[data-periodo-pdf], input[name="pdfModo"]').forEach(function (el) { el.disabled = activo; });
+    $('btnPdfDescargar').disabled = activo || !puedeDescargarPdf();
+    $('btnPdfCancelar').hidden = !activo;
+    $('formPdf').setAttribute('aria-busy', activo ? 'true' : 'false');
+  }
+
+  /* Pantalla bloqueada (RN-223.6) a mitad de una descarga: se cancela y no
+     se guarda nada. */
+  function vigilarBloqueo(activo) {
+    if (pdf.vigia) { pdf.vigia.disconnect(); pdf.vigia = null; }
+    pdf.bloqueada = false;
+    if (!activo || typeof MutationObserver !== 'function') return;
+    pdf.vigia = new MutationObserver(function () {
+      if (!document.documentElement.classList.contains('pantalla-bloqueada') || !pdf.control) return;
+      pdf.bloqueada = true;
+      if (typeof pdf.control.abort === 'function') pdf.control.abort();
+    });
+    pdf.vigia.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  /* El ZIP llega por partes mientras el servidor genera los PDF: se va
+     diciendo cuánto ha llegado. */
+  async function recibirConAvance(respuesta, alAvanzar) {
+    const tipo = respuesta.headers.get('Content-Type') || 'application/octet-stream';
+    if (!respuesta.body || typeof respuesta.body.getReader !== 'function') return respuesta.blob();
+    const lector = respuesta.body.getReader();
+    const trozos = [];
+    let recibidos = 0;
+    for (;;) {
+      const paso = await lector.read();
+      if (paso.done) break;
+      if (pdf.bloqueada) throw Object.assign(new Error('Pantalla bloqueada'), { name: 'AbortError' });
+      trozos.push(paso.value);
+      recibidos += paso.value.length;
+      alAvanzar(recibidos);
+    }
+    return new Blob(trozos, { type: tipo });
+  }
+
+  async function descargarPdf(evento) {
+    if (evento) evento.preventDefault();
+    if (pdf.control) return;
+    const f = filtrosPdf();
+    const problema = problemaDelPeriodoPdf(f);
+    if (problema) { mostrarErrorPdf(problema); return; }
+    mostrarErrorPdf('');
+    clearTimeout(pdf.espera);
+
+    const control = typeof AbortController === 'function' ? new AbortController() : null;
+    pdf.control = control || {};
+    pdfOcupado(true);
+    vigilarBloqueo(true);
+    const esperados = pdf.resumen ? pdf.resumen.archivos : 0;
+    avancePdf('Preparando ' + (esperados > 1 ? numero(esperados) + ' PDF' : 'el PDF') + '…');
+    try {
+      const respuesta = await fetch('/api/fichas_pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ formato: 'pdf' }, f)),
+        signal: control ? control.signal : undefined
+      });
+      if (!respuesta.ok) throw new Error(await errorDe(respuesta));
+      const nombre = respuesta.headers.get('X-Nombre-Archivo') || 'Fichas_PDF.zip';
+      const total = Number(respuesta.headers.get('X-Archivos')) || esperados;
+      const contenido = await recibirConAvance(respuesta, function (bytes) {
+        avancePdf((total > 1 ? 'Generando ' + numero(total) + ' PDF… ' : 'Recibiendo el PDF… ') + megas(bytes) + ' recibidos');
+      });
+      guardarBlob(contenido, nombre, 60000);
+      avisar('Archivo ' + nombre + ' descargado', 'success');
+    } catch (error) {
+      if (error && error.name === 'AbortError') {
+        if (pdf.bloqueada) mostrarErrorPdf('La descarga se canceló al bloquearse la pantalla. No se guardó nada.');
+        else avisar('Descarga cancelada', 'info');
+      } else if (error instanceof TypeError) {
+        mostrarErrorPdf('La conexión se cortó antes de terminar y no se guardó nada. Intente de nuevo o acote los filtros.');
+      } else {
+        mostrarErrorPdf('No fue posible generar los PDF: ' + (error && error.message ? error.message : 'error desconocido'));
+      }
+    } finally {
+      vigilarBloqueo(false);
+      pdf.control = null;
+      avancePdf('');
+      pdfOcupado(false);
+    }
+  }
+
+  /* Quien no ve todas las fichas: el subtítulo dice de cuáles saldrán. */
+  function textoDelAlcancePdf() {
+    const sub = $('pdfAlcance');
+    if (!sub || SESION.puede('ficha.ver.todas')) return;
+    const codigos = codigosDeSusEbs();
+    const todasLasDelEquipo = SESION.puede('ficha.evolucionar.equipo') || SESION.puede('ficha.corregir.equipo');
+    sub.textContent = codigos.length === 0 ? 'Su cuenta no tiene un EBS asignado: pida a la coordinación que se lo asigne.'
+      : 'Sólo trae fichas de ' + codigos.join(', ') + (todasLasDelEquipo ? '.' : ': las que usted diligenció o le autorizaron corregir.');
+    sub.hidden = false;
+  }
+
+  function iniciarPdf() {
+    textoDelAlcancePdf();
+    /* Con un solo EBS no hay entre qué elegir. */
+    if (!SESION.puede('ficha.ver.todas') && codigosDeSusEbs().length <= 1) $('pdfEbs').closest('.field').hidden = true;
+    if (window.PRODUCTIVIDAD && typeof window.PRODUCTIVIDAD.crearCombo === 'function') {
+      FILTROS_PDF.forEach(function (id) { pdf.combos[id] = window.PRODUCTIVIDAD.crearCombo($(id)); });
+    }
+    fijarPeriodoPdf('mes-anterior');
+    document.querySelectorAll('[data-periodo-pdf]').forEach(function (boton) {
+      boton.addEventListener('click', function () { fijarPeriodoPdf(boton.dataset.periodoPdf); pedirResumenPdf(0); });
+    });
+    ['pdfDesde', 'pdfHasta'].forEach(function (id) {
+      $(id).addEventListener('change', function () { alCambiarPeriodoPdf(); pedirResumenPdf(); });
+    });
+    document.querySelectorAll('input[name="pdfModo"]').forEach(function (radio) {
+      radio.addEventListener('change', function () { pedirResumenPdf(0); });
+    });
+    FILTROS_PDF.forEach(function (id) { $(id).addEventListener('change', function () { pedirResumenPdf(0); }); });
+    $('pdfBuscar').addEventListener('input', function () { pedirResumenPdf(500); });
+    /* Enter en la búsqueda busca; descargar es el botón. */
+    $('pdfBuscar').addEventListener('keydown', function (evento) {
+      if (evento.key === 'Enter') { evento.preventDefault(); pedirResumenPdf(0); }
+    });
+    $('formPdf').addEventListener('submit', descargarPdf);
+    $('btnPdfCancelar').addEventListener('click', function () {
+      if (pdf.control && typeof pdf.control.abort === 'function') pdf.control.abort();
+    });
+  }
+
+  /* ---------------------------------------------------------
      Cuál descarga se ve
      --------------------------------------------------------- */
 
-  /* Cada descarga y el título que nombra la vista mientras está a la vista. */
-  const DESCARGAS = { excel: 'excelTitulo', siaps: 'reporteTitulo' };
+  /* Cada descarga y el título que nombra la vista mientras está a la vista,
+     en el orden del menú. */
+  const DESCARGAS = { excel: 'excelTitulo', pdf: 'pdfTitulo', siaps: 'reporteTitulo' };
 
   /* Cada descarga y el permiso que la abre. */
-  const PERMISOS = { excel: 'fichas.excel', siaps: 'reporte.generar' };
+  const PERMISOS = { excel: 'fichas.excel', pdf: 'fichas.pdf', siaps: 'reporte.generar' };
 
-  /* Sin decir cuál (o con una que no existe o no permitida), las fichas en
-     Excel. El menú lateral lee data-descarga para marcar la que está a la vista. */
+  /* Sin decir cuál (o con una que no existe o no permitida), la primera que
+     permite su rol: las fichas en Excel. El menú lateral lee data-descarga
+     para marcar la que está a la vista. */
   function abrirVista(cual) {
-    if (!SESION.puede('fichas.excel') && !SESION.puede('reporte.generar')) return;
-    let clave = Object.prototype.hasOwnProperty.call(DESCARGAS, cual) ? cual : 'excel';
-    if (!SESION.puede(PERMISOS[clave])) clave = clave === 'excel' ? 'siaps' : 'excel';
-    if (!SESION.puede(PERMISOS[clave])) return;
+    const permitidas = Object.keys(DESCARGAS).filter(function (k) { return SESION.puede(PERMISOS[k]); });
+    if (permitidas.length === 0) return;
+    const clave = permitidas.indexOf(cual) !== -1 ? cual : permitidas[0];
     const vista = $('view-reporte');
     vista.dataset.descarga = clave;
     vista.setAttribute('aria-labelledby', DESCARGAS[clave]);
     vista.querySelectorAll('.descarga').forEach(function (bloque) { bloque.hidden = bloque.dataset.descarga !== clave; });
     cambiarVista('reporte');
     if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    /* Al abrirla, lo que hay hoy con los filtros que tenía. */
+    if (clave === 'pdf' && !pdf.control) pedirResumenPdf(0);
   }
 
   /* Quien no ve todas las fichas: el subtítulo dice de qué EBS saldrán. */
@@ -405,6 +764,7 @@
       $('formReporte').addEventListener('submit', revisar);
       $('btnReporteDescargar').addEventListener('click', descargar);
     }
+    if (SESION.puede('fichas.pdf') && $('formPdf')) iniciarPdf();
     if (!SESION.puede('fichas.excel')) return;
     textoDelAlcance();
     fijarPeriodoExcel('mes-anterior');

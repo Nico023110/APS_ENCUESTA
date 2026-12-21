@@ -90,29 +90,28 @@ async function buscarFicha(pool, codigo) {
 }
 
 /* A quién se le entrega la ficha entera. Es una sola decisión para corregirla
-   y para imprimirla: la impresión no puede ser una puerta más ancha. Devuelve
-   null cuando ya respondió que no. */
+   y para imprimirla, sola o en lote (api/fichas_pdf.js): la impresión no
+   puede ser una puerta más ancha. La regla vive en roles.accesoAFichaCompleta;
+   aquí sólo se responde. Devuelve null cuando ya respondió que no. */
 function decidirAcceso(res, usuario, fila, mensajeSinPermiso) {
-  const alcance = roles.alcanceDeLectura(usuario.rol);
-  if (!alcance) {
+  if (!roles.alcanceDeLectura(usuario.rol)) {
     res.status(403).json({ error: 'Su rol no permite consultar fichas', codigo: 'sin_permiso' });
     return null;
   }
+  const acceso = fila ? roles.accesoAFichaCompleta(usuario, {
+    equipoSaludId: Number(fila.equipo_salud_id), responsableId: Number(fila.responsable_id), autorizados: fila.autorizados
+  }) : null;
   /* RN-224.3: fuera del equipo la ficha «no existe», igual que antes cuando
      el equipo iba en el WHERE. */
-  if (!fila || (alcance !== 'todas' && !roles.esDeSuEquipo(usuario, { equipoSaludId: Number(fila.equipo_salud_id) }))) {
+  if (!acceso || acceso.decision === 'fuera_de_alcance') {
     res.status(404).json({ error: 'No existe ninguna ficha con ese código.' });
     return null;
   }
-
-  const fichaRef = { equipoSaludId: Number(fila.equipo_salud_id), responsableId: Number(fila.responsable_id) };
-  const autorizado = (fila.autorizados || []).map(String).indexOf(String(usuario.id)) !== -1;
-  const corregible = roles.puedeCorregir(usuario, fichaRef) || autorizado;
-  if (!corregible && !roles.puedeEvolucionar(usuario, fichaRef)) {
+  if (acceso.decision !== 'si') {
     res.status(403).json({ error: mensajeSinPermiso, codigo: 'sin_permiso' });
     return null;
   }
-  return { autorizado: autorizado, corregible: corregible };
+  return { autorizado: acceso.autorizado, corregible: acceso.corregible };
 }
 
 /* RN-224.2: quién la consultó, cuándo y para qué. */

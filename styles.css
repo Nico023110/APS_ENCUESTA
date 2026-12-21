@@ -9144,6 +9144,26 @@ div.productividad__vacio p { margin: 0; max-width: 60ch; }
 }
 .descarga__icono--excel { background: var(--ok-50); color: var(--ok-700); box-shadow: inset 0 0 0 1px var(--ok-100); }
 .descarga__icono--plano { background: var(--brand-50); color: var(--brand-600); box-shadow: inset 0 0 0 1px var(--brand-100); }
+.descarga__icono--pdf { background: var(--alert-50); color: var(--alert-700); box-shadow: inset 0 0 0 1px var(--alert-100); }
+/* Fichas en PDF (RN-235): los dos modos son tarjetas de opción con su
+   explicación; las cuentas y los avisos se repintan con cada filtro. */
+.descarga__modos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); margin-bottom: var(--s-5); }
+.descarga__modo { align-items: flex-start; padding: var(--s-3) var(--s-4); }
+.descarga__modo input { flex: none; margin-top: 3px; }
+.descarga__modo-texto { display: grid; gap: 2px; }
+.descarga__modo-texto strong { font-weight: 700; color: var(--ink-900); }
+.radio-pill:has(input:checked) .descarga__modo-texto strong { color: var(--brand-800); }
+.descarga__modo-detalle { font-size: var(--fs-small); font-weight: 400; line-height: 1.45; color: var(--ink-500); }
+.descarga__cifras { margin-bottom: 0; }
+.descarga__cifras:empty { display: none; }
+.descarga__avisos { margin: 0; padding: 0; list-style: none; }
+.descarga__avisos[hidden] { display: none; }
+.descarga__avisos .reporte__aviso { margin: var(--s-2) 0 0; }
+.descarga__acciones { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.descarga__acciones .btn[hidden] { display: none; }
+.descarga__archivo--pdf i { color: var(--alert-700); }
+.descarga__progreso { margin: var(--s-3) 0 0; font-size: var(--fs-small); font-weight: 600; color: var(--brand-700); font-variant-numeric: tabular-nums; }
+.descarga__progreso[hidden] { display: none; }
 .descarga__contenido { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--ink-100); }
 .descarga__contenido .field-hint { margin: var(--s-3) 0 0; }
 .descarga__etiqueta { margin: 0 0 var(--s-2); font-size: var(--fs-label); font-weight: 700; color: var(--ink-800); }
@@ -9175,6 +9195,7 @@ div.productividad__vacio p { margin: 0; max-width: 60ch; }
 @media (max-width: 720px) {
   .descarga__icono { width: 38px; height: 38px; font-size: 22px; }
   .descarga__pie .btn { width: 100%; justify-content: center; }
+  .descarga__acciones { width: 100%; }
 }
 
 /* ---- Filtros: una sola barra encima de todo lo que filtran -------------- */

@@ -86,7 +86,10 @@ const PERMISOS_POR_NIVEL = {
     'capita.consultar',
     'productividad.ver.propia',
     /* Fichas en Excel (api/reporte_sispro.js): sólo las de su EBS y los que apoya. */
-    'fichas.excel'
+    'fichas.excel',
+    /* Fichas en PDF, en lote (api/fichas_pdf.js, RN-235): sólo las que ya
+       imprime una a una (accesoAFichaCompleta). */
+    'fichas.pdf'
   ],
   profesional: [
     'ficha.crear',
@@ -97,7 +100,8 @@ const PERMISOS_POR_NIVEL = {
     'capita.consultar',
     'productividad.ver.propia',
     /* Fichas en Excel (api/reporte_sispro.js): sólo las de su EBS y los que apoya. */
-    'fichas.excel'
+    'fichas.excel',
+    'fichas.pdf'
   ],
   coordinacion: [
     'ficha.crear',
@@ -114,6 +118,7 @@ const PERMISOS_POR_NIVEL = {
     'auditoria.ver',
     'reporte.generar',
     'fichas.excel',
+    'fichas.pdf',
     'productividad.ver'
   ],
   administrador: [
@@ -130,6 +135,7 @@ const PERMISOS_POR_NIVEL = {
     'auditoria.ver',
     'reporte.generar',
     'fichas.excel',
+    'fichas.pdf',
     'productividad.ver'
   ],
   maestro: [
@@ -156,6 +162,7 @@ const PERMISOS_POR_NIVEL = {
     'auditoria.ver',
     'reporte.generar',
     'fichas.excel',
+    'fichas.pdf',
     'productividad.ver'
   ]
 };
@@ -273,6 +280,30 @@ function puedeEvolucionar(usuario, ficha) {
   return puede(usuario.rol, 'ficha.evolucionar.propias') && esSuya(usuario, ficha);
 }
 
+/* RN-232 / RN-235 — Quién recibe una ficha guardada entera, datos sensibles
+   incluidos: para corregirla, evolucionar su plan o imprimirla, sola o en
+   lote. Es una sola decisión, y la impresión no puede ser una puerta más
+   ancha que abrirla: quien la corrige por su rol, quien evoluciona su plan o
+   quien tiene una autorización vigente sobre ella (RN-228). `ficha` trae
+   equipoSaludId, responsableId y autorizados (ids de usuario con una
+   autorización vigente). Devuelve la decisión:
+     si                 se entrega (con `corregible` y `autorizado`);
+     sin_rol            su rol no consulta fichas;
+     fuera_de_alcance   no es de sus EBS: para él la ficha «no existe»
+                        (RN-224.3);
+     sin_permiso        la ve en su historial, pero no la recibe entera. */
+function accesoAFichaCompleta(usuario, ficha) {
+  const alcance = alcanceDeLectura(usuario.rol);
+  if (!alcance) return { decision: 'sin_rol', autorizado: false, corregible: false };
+  if (alcance !== 'todas' && !esDeSuEquipo(usuario, ficha)) {
+    return { decision: 'fuera_de_alcance', autorizado: false, corregible: false };
+  }
+  const autorizado = (ficha.autorizados || []).map(String).indexOf(String(usuario.id)) !== -1;
+  const corregible = puedeCorregir(usuario, ficha) || autorizado;
+  const decision = corregible || puedeEvolucionar(usuario, ficha) ? 'si' : 'sin_permiso';
+  return { decision: decision, autorizado: autorizado, corregible: corregible };
+}
+
 /* A quién se le puede dar una autorización sobre una ficha: a quien la ve
    en su historial, trabaja con fichas y le falta algo de lo que la
    autorización da —corregirla o cambiar lo registrado en su plan—. */
@@ -287,6 +318,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     ROLES, PERMISOS_POR_NIVEL, esRolValido, nivelDe, etiquetaDeRol,
     esAsistencial, requiereEquipo, eligeEquipoDeLaFicha, eligePerfil, rolesQuePuedeCrear, permisosDe, puede,
-    alcanceDeLectura, equiposDelAlcance, esDeSuEquipo, puedeVerFicha, puedeCorregir, puedeEvolucionar, puedeRecibirAutorizacion
+    alcanceDeLectura, equiposDelAlcance, esDeSuEquipo, puedeVerFicha, puedeCorregir, puedeEvolucionar, puedeRecibirAutorizacion,
+    accesoAFichaCompleta
   };
 }
