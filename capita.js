@@ -82,7 +82,8 @@
   }
 
   /* Las EAPB que faltan, o el régimen que falta de una que llegó a medias:
-     «Nueva EPS», «Mallamas subsidiado». */
+     «Nueva EPS», «Coosalud subsidiado». Mallamas y AIC no son obligatorias:
+     el servidor no las manda si no hay base suya, y de ellas nunca falta nada. */
   function loQueFalta(bases) {
     return bases.eapbs.filter(function (e) { return e.faltan.length; }).map(function (e) {
       if (!e.bases.length) return e.nombre;

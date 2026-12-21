@@ -355,7 +355,8 @@ sólo 400 y 700—, que es lo que permite construir jerarquía sin subir de tama
   «No capita», que es una respuesta y no un error; ámbar «No aparece en las
   bases cargadas», con las EAPB en que se buscó (visto verde) y las que
   faltan. Las bases por EAPB ya no son una fila fija de píldoras: una línea
-  al pie («5 de 7 cargadas…», punto verde o ámbar) que se despliega con «Ver
+  al pie («4 de 6 cargadas…», punto verde o ámbar; Mallamas y AIC, que
+  no son obligatorias, sólo cuentan si llegó su base) que se despliega con «Ver
   cuáles». Es lo único que entra con movimiento: el veredicto sube 6 px y el
   disco crece (con movimiento reducido, sólo un fundido). Bajo 520 px la
   ayuda sube junto a la etiqueta y el botón va a lo ancho.

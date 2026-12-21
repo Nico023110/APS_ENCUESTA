@@ -10,9 +10,11 @@
 
    Las bases no llegan todas a la vez: en noviembre de 2026 sólo habían
    llegado las de Emssanar, SOS y Mallamas contributivo. A quien no aparece
-   sólo se le dice que no capita si están cargadas las de todas las EAPB; si
-   falta alguna, la respuesta dice cuáles, porque la persona puede ser de
-   ahí.
+   sólo se le dice que no capita si están cargadas las de todas las EAPB
+   obligatorias; si falta alguna, la respuesta dice cuáles, porque la persona
+   puede ser de ahí. Mallamas y AIC no son obligatorias (21/12/2026): no
+   tienen población capitada con la Red, así que su base no se espera; si
+   llega, se carga y se busca en ella como en las demás.
 
    Cada consulta queda en aud.evento (consulta_sensible), y hay un tope por
    persona para que nadie recorra la base a fuerza de consultas.
@@ -28,20 +30,24 @@ const VENTANA_TOPE_MIN = 10;      // en estos minutos
 
 const ENTIDAD_AUDITORIA = 'poblacion_capitada';
 
-/* Las EAPB con población capitada en la E.S.E. y los regímenes que trae la
-   base de cada una (S subsidiado, C contributivo, N: la base no lo dice). Es
-   lo que se espera tener: lo que falte se avisa en pantalla.
+/* Las EAPB cuya base se puede cargar y los regímenes que trae la base de
+   cada una (S subsidiado, C contributivo, N: la base no lo dice).
+   `obligatoria`: su base se espera cada mes y, mientras falte, a quien no
+   aparece no se le dice «no capita» y se avisa en pantalla. Mallamas y AIC
+   no tienen población capitada con la Red (21/12/2026): si no hay base suya
+   no se dice nada, y en el reporte por EAPB cuentan como una EAPB sin
+   contrato; si llega, se usa.
    `nits`: con qué NIT está cada una en el catálogo de EAPB de las fichas
    (cat.eapb, ítem 76), para el reporte por EAPB de Inicio. Coosalud tiene
    dos: la EPS S.A. y la antigua ESS. */
 const EAPB = [
-  { codigo: 'EMSSANAR', nombre: 'Emssanar', regimenes: ['S', 'C'], nits: ['814000337'] },
-  { codigo: 'SOS', nombre: 'SOS', regimenes: ['S', 'C'], nits: ['805001157'] },
-  { codigo: 'MALLAMAS', nombre: 'Mallamas', regimenes: ['S', 'C'], nits: ['837000084'] },
-  { codigo: 'NUEVA_EPS', nombre: 'Nueva EPS', regimenes: ['N'], nits: ['900156264'] },
-  { codigo: 'COOSALUD', nombre: 'Coosalud', regimenes: ['S', 'C'], nits: ['900226715', '800249241'] },
-  { codigo: 'ASMET_SALUD', nombre: 'Asmet Salud', regimenes: ['S'], nits: ['817000248'] },
-  { codigo: 'AIC', nombre: 'AIC', regimenes: ['S', 'C'], nits: ['817001773'] }
+  { codigo: 'EMSSANAR', nombre: 'Emssanar', regimenes: ['S', 'C'], obligatoria: true, nits: ['814000337'] },
+  { codigo: 'SOS', nombre: 'SOS', regimenes: ['S', 'C'], obligatoria: true, nits: ['805001157'] },
+  { codigo: 'MALLAMAS', nombre: 'Mallamas', regimenes: ['S', 'C'], obligatoria: false, nits: ['837000084'] },
+  { codigo: 'NUEVA_EPS', nombre: 'Nueva EPS', regimenes: ['N'], obligatoria: true, nits: ['900156264'] },
+  { codigo: 'COOSALUD', nombre: 'Coosalud', regimenes: ['S', 'C'], obligatoria: true, nits: ['900226715', '800249241'] },
+  { codigo: 'ASMET_SALUD', nombre: 'Asmet Salud', regimenes: ['S'], obligatoria: true, nits: ['817000248'] },
+  { codigo: 'AIC', nombre: 'AIC', regimenes: ['S', 'C'], obligatoria: false, nits: ['817001773'] }
 ];
 
 const REGIMENES = { S: 'Subsidiado', C: 'Contributivo', N: null };
@@ -79,7 +85,8 @@ async function leerBases(db) {
 }
 
 /**
- * Las EAPB con lo que hay y lo que falta de cada una.
+ * Las EAPB con lo que hay y lo que falta de cada una. Las no obligatorias
+ * sólo van si tienen base, y de ellas nunca falta nada.
  * @param {{eapb:string, regimen:string, mes:string, mes_actual:string}[]} filas
  * @returns {{mesActual:string|null, completas:boolean, eapbs:object[]}} por
  *   cada EAPB: nombre, bases [{regimen, mes}] y faltan (regímenes sin base).
@@ -87,15 +94,16 @@ async function leerBases(db) {
 function resumirBases(filas) {
   const eapbs = EAPB.map(function (e) {
     const propias = filas.filter(function (f) { return f.eapb === e.codigo; });
+    if (!e.obligatoria && !propias.length) return null;
     const tiene = propias.map(function (f) { return f.regimen; });
     return {
       eapb: e.codigo,
       nombre: e.nombre,
       bases: propias.map(function (f) { return { regimen: REGIMENES[f.regimen] || null, mes: f.mes }; }),
-      faltan: e.regimenes.filter(function (r) { return tiene.indexOf(r) < 0; })
+      faltan: !e.obligatoria ? [] : e.regimenes.filter(function (r) { return tiene.indexOf(r) < 0; })
         .map(function (r) { return REGIMENES[r] || null; })
     };
-  });
+  }).filter(Boolean);
   return {
     mesActual: filas.length ? filas[0].mes_actual : null,
     completas: eapbs.every(function (e) { return e.faltan.length === 0; }),
@@ -179,7 +187,9 @@ async function consultar(db, usuario, cuerpo) {
    «no capita»: si falta la base de su EAPB o de su régimen, la persona
    queda «por confirmar». De una EAPB sin contrato de capitación con la Red
    (Sura, Sanitas…) nadie capita, salvo quien aparezca en la base de otra:
-   la EAPB de la ficha puede haber cambiado. */
+   la EAPB de la ficha puede haber cambiado. Una EAPB que no es obligatoria
+   (Mallamas, AIC) cuenta como sin contrato mientras no haya base suya; con
+   base, quien no aparece no capita: nunca queda «por confirmar». */
 
 /* El nombre con que se conoce cada EAPB sin contrato, por NIT. Las que no
    están aquí se nombran por el catálogo. */
@@ -264,13 +274,15 @@ function resumirPorEapb(filas, bases) {
     const capitan = Math.min(personas, Math.max(0, Number(f.capitan) || 0));
     if (!personas) return;
     const nit = f.nit ? String(f.nit) : null;
-    const capitada = nit ? EAPB.find(function (e) { return e.nits.indexOf(nit) !== -1; }) : null;
+    const propia = nit ? EAPB.find(function (e) { return e.nits.indexOf(nit) !== -1; }) : null;
+    const conBase = propia && (bases || []).some(function (b) { return b.eapb === propia.codigo; });
+    const capitada = propia && (propia.obligatoria || conBase) ? propia : null;
 
     let clave, nombre, tipo;
     if (!nit) { clave = 'sin_afiliacion'; nombre = 'Sin afiliación'; tipo = 'sin_afiliacion'; }
     else if (capitada) { clave = capitada.codigo; nombre = capitada.nombre; tipo = 'capitada'; }
     else {
-      nombre = NOMBRES_CORTOS[nit] || nombreLegible(f.nombre) || 'EAPB ' + nit;
+      nombre = (propia && propia.nombre) || NOMBRES_CORTOS[nit] || nombreLegible(f.nombre) || 'EAPB ' + nit;
       clave = 'otra:' + nombre;
       tipo = 'sin_contrato';
     }
@@ -286,7 +298,7 @@ function resumirPorEapb(filas, bases) {
       const tiene = function (r) { return cargadas.has(capitada.codigo + ':' + r); };
       /* La base sin régimen (Nueva EPS) cubre a todos; un régimen especial
          o de excepción, cualquier base que haya de esa EAPB. */
-      const cubierta = tiene('N') || (letra ? tiene(letra) : capitada.regimenes.some(tiene));
+      const cubierta = !capitada.obligatoria || tiene('N') || (letra ? tiene(letra) : capitada.regimenes.some(tiene));
       if (cubierta) g.noCapitan += resto;
       else {
         g.porConfirmar += resto;

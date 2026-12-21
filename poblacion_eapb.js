@@ -105,7 +105,7 @@
   }
 
   /* Las EAPB con personas por confirmar, y el régimen que falta de las que
-     llegaron a medias: «Coosalud, Nueva EPS y Mallamas subsidiado». */
+     llegaron a medias: «Coosalud, Nueva EPS y SOS subsidiado». */
   function basesQueFaltan(d) {
     return d.eapbs.filter(function (e) { return e.porConfirmar > 0; }).map(function (e) {
       return e.estado === 'parcial' && e.faltan && e.faltan.length

@@ -201,18 +201,27 @@ fs.rmSync(carpeta, { recursive: true, force: true });
   console.log('\n=== 2. api/_poblacion_capitada.js ===');
 
   const b = function (eapb, regimen, mes) { return { eapb: eapb, regimen: regimen, mes: mes, mes_actual: '2026-11' }; };
+  /* Coosalud llegó a medias (sólo contributivo); de Mallamas, que no es
+     obligatoria, hay base de contributivo; de AIC, ninguna. */
   const NOVIEMBRE = [b('EMSSANAR', 'C', '2026-11'), b('EMSSANAR', 'S', '2026-11'), b('MALLAMAS', 'C', '2026-11'),
-    b('SOS', 'C', '2026-11'), b('SOS', 'S', '2026-11')];
+    b('SOS', 'C', '2026-11'), b('SOS', 'S', '2026-11'), b('COOSALUD', 'C', '2026-11')];
   const TODAS = api.EAPB.reduce(function (lista, x) {
     return lista.concat(x.regimenes.map(function (regimen) { return b(x.codigo, regimen, x.codigo === 'COOSALUD' ? '2026-10' : '2026-11'); }));
   }, []);
+  const OBLIGATORIAS = TODAS.filter(function (x) { return x.eapb !== 'MALLAMAS' && x.eapb !== 'AIC'; });
 
   const resumen = api.resumirBases(NOVIEMBRE);
   const de = function (nombre) { return resumen.eapbs.find(function (x) { return x.nombre === nombre; }); };
   verificar('las bases por EAPB: completa, a medias y sin base',
-    de('Emssanar').faltan.length === 0 && de('Mallamas').faltan.join() === 'Subsidiado' && de('Nueva EPS').bases.length === 0 &&
+    de('Emssanar').faltan.length === 0 && de('Coosalud').faltan.join() === 'Subsidiado' && de('Nueva EPS').bases.length === 0 &&
     de('Nueva EPS').faltan.length === 1 && !resumen.completas && resumen.mesActual === '2026-11', JSON.stringify(resumen));
+  verificar('Mallamas y AIC no son obligatorias: las demás sí',
+    api.EAPB.filter(function (x) { return !x.obligatoria; }).map(function (x) { return x.codigo; }).join() === 'MALLAMAS,AIC');
+  verificar('  de una no obligatoria con base no falta nada; sin base, no aparece en la lista',
+    de('Mallamas') && de('Mallamas').faltan.length === 0 && de('Mallamas').bases.length === 1 && !de('AIC'), JSON.stringify(resumen.eapbs.map(function (x) { return x.nombre; })));
   verificar('con todas cargadas, está completa', api.resumirBases(TODAS).completas === true);
+  verificar('con las obligatorias cargadas, también: no se esperan Mallamas ni AIC',
+    api.resumirBases(OBLIGATORIAS).completas === true && api.resumirBases(OBLIGATORIAS).eapbs.length === 5);
   verificar('sin ninguna base no falla', api.resumirBases([]).completas === false && api.resumirBases([]).mesActual === null);
 
   function bdFalsa(opciones) {
@@ -243,6 +252,8 @@ fs.rmSync(carpeta, { recursive: true, force: true });
   verificar('no aparece y faltan bases: no se dice que no capita', res.capita === 'sin_confirmar' && res.afiliaciones.length === 0);
   res = await api.consultar(bdFalsa({ bases: TODAS }), usuario, { documento: '1143929903' });
   verificar('no aparece y están todas: no capita', res.capita === 'no');
+  res = await api.consultar(bdFalsa({ bases: OBLIGATORIAS }), usuario, { documento: '1143929903' });
+  verificar('no aparece y están las obligatorias, aunque falten Mallamas y AIC: no capita', res.capita === 'no');
 
   db = bdFalsa({ tope: true });
   error = null;
@@ -293,14 +304,14 @@ fs.rmSync(carpeta, { recursive: true, force: true });
     return Array.from(x.querySelectorAll('span')).map(function (s) { return s.textContent; }).join(' ');
   });
   verificar('dice de qué EAPB hay base y de qué mes, primero las que hay',
-    textoBases.join(' | ') === 'Emssanar nov 2026 | SOS nov 2026 | Mallamas sólo contributivo, nov 2026 | Nueva EPS sin base | ' +
-    'Coosalud sin base | Asmet Salud sin base | AIC sin base', textoBases.join(' | '));
+    textoBases.join(' | ') === 'Emssanar nov 2026 | SOS nov 2026 | Mallamas nov 2026 | Coosalud sólo contributivo, nov 2026 | ' +
+    'Nueva EPS sin base | Asmet Salud sin base', textoBases.join(' | '));
   verificar('el estado no va sólo en el color: cada una lleva su clase y su icono',
-    m.doc.querySelectorAll('.capita-base--al-dia .ph-check-circle').length === 2 && m.doc.querySelectorAll('.capita-base--parcial .ph-warning-circle').length === 1 &&
-    m.doc.querySelectorAll('.capita-base--falta .ph-minus-circle').length === 4);
+    m.doc.querySelectorAll('.capita-base--al-dia .ph-check-circle').length === 3 && m.doc.querySelectorAll('.capita-base--parcial .ph-warning-circle').length === 1 &&
+    m.doc.querySelectorAll('.capita-base--falta .ph-minus-circle').length === 2);
   const resumenBases = m.doc.querySelector('#basesCapita .capita-bases__estado').textContent;
   verificar('al pie, una línea dice cuántas bases hay y se despliega para ver cuáles',
-    m.doc.getElementById('basesCapita').tagName === 'DETAILS' && resumenBases === '3 de 7 cargadas, 1 incompleta o atrasada' &&
+    m.doc.getElementById('basesCapita').tagName === 'DETAILS' && resumenBases === '4 de 6 cargadas, 1 incompleta o atrasada' &&
     !m.doc.getElementById('basesCapita').classList.contains('capita-bases--completas'), resumenBases);
   verificar('el campo tiene su nombre a la vista', m.doc.querySelector('label[for="documentoCapita"]').textContent === 'Número de documento');
 
@@ -333,13 +344,14 @@ fs.rmSync(carpeta, { recursive: true, force: true });
   m.P.pintarResultado({ documento: '1143929903', capita: 'sin_confirmar', afiliaciones: [], bases: basesHoy });
   verificar('no aparece y faltan bases: no dice que no capita, y nombra las que faltan',
     /No aparece en las bases cargadas/.test(m.zona.textContent) && !/No capita/.test(m.zona.textContent) &&
-    /Si la persona es de Mallamas subsidiado, Nueva EPS, Coosalud, Asmet Salud o AIC, todavía no se puede saber/.test(m.zona.textContent), m.zona.textContent);
+    /Si la persona es de Nueva EPS, Coosalud subsidiado o Asmet Salud, todavía no se puede saber/.test(m.zona.textContent) &&
+    !/AIC|Mallamas subsidiado/.test(m.zona.textContent), m.zona.textContent);
   const grupos = Array.from(m.zona.querySelectorAll('.capita-donde__grupo')).map(function (g) {
     return g.querySelector('.capita-donde__titulo').textContent + ': ' +
       Array.from(g.querySelectorAll('li')).map(function (li) { return li.textContent; }).join(', ');
   }).join(' / ');
   verificar('  y muestra en qué EAPB se buscó y cuáles faltan', m.zona.querySelector('.consulta-veredicto--pendiente') !== null &&
-    grupos === 'Se buscó en: Emssanar, SOS, Mallamas contributivo / Falta la base de: Mallamas subsidiado, Nueva EPS, Coosalud, Asmet Salud, AIC', grupos);
+    grupos === 'Se buscó en: Emssanar, SOS, Mallamas, Coosalud contributivo / Falta la base de: Nueva EPS, Coosalud subsidiado, Asmet Salud', grupos);
   m.P.pintarResultado({ documento: '1143929903', capita: 'sin_confirmar', afiliaciones: [], bases: api.resumirBases([]) });
   verificar('sin ninguna base cargada, lo dice', /Todavía no hay bases cargadas/.test(m.zona.textContent));
   m.P.pintarResultado({ documento: '1143929903', capita: 'no', afiliaciones: [], bases: api.resumirBases(TODAS) });
@@ -389,7 +401,7 @@ fs.rmSync(carpeta, { recursive: true, force: true });
   campoSinSenal.dispatchEvent(new m.w.Event('focus'));
   await espera();
   verificar('  las bases que faltaban se piden una vez, cuando la persona va a consultar',
-    m.pedidos.length === alAbrir + 1 && m.pedidos[alAbrir].cuerpo.accion === 'bases' && m.doc.querySelectorAll('.capita-base').length === 7);
+    m.pedidos.length === alAbrir + 1 && m.pedidos[alAbrir].cuerpo.accion === 'bases' && m.doc.querySelectorAll('.capita-base').length === 6);
   campoSinSenal.dispatchEvent(new m.w.Event('focus'));
   await espera();
   verificar('  y con las bases ya a la vista no se vuelven a pedir', m.pedidos.length === alAbrir + 1);

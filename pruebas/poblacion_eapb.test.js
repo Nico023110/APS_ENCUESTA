@@ -32,10 +32,11 @@ function verificar(nombre, condicion, detalle) {
 }
 
 const b = function (eapb, regimen, mes) { return { eapb: eapb, regimen: regimen, mes: mes, mes_actual: '2026-11' }; };
-/* Las de noviembre de 2026: Emssanar y SOS completas, Mallamas sólo el
-   contributivo; faltan Nueva EPS, Coosalud, Asmet Salud y AIC. */
+/* Emssanar completa, SOS sólo el contributivo y, de Mallamas (que no es
+   obligatoria), el contributivo; faltan Nueva EPS, Coosalud y Asmet Salud.
+   De AIC, que tampoco es obligatoria, no hay base. */
 const NOVIEMBRE = [b('EMSSANAR', 'C', '2026-11'), b('EMSSANAR', 'S', '2026-11'), b('MALLAMAS', 'C', '2026-11'),
-  b('SOS', 'C', '2026-11'), b('SOS', 'S', '2026-11')];
+  b('SOS', 'C', '2026-11')];
 
 const f = function (nit, nombre, regimen, personas, capitan) {
   return { nit: nit, nombre: nombre, regimen: regimen, personas: personas, capitan: capitan };
@@ -46,8 +47,8 @@ const FILAS = [
   f('814000337', 'EMSSANAR - ASOCIACION…', 'contributivo', 20, 15),
   f('900226715', 'COOSALUD EPS S.A.', 'subsidiado', 150, 4),
   f('800249241', 'COOSALUD ESS EPS-S', 'subsidiado', 10, 0),
-  f('837000084', 'MALLAMAS - EMPRESA…', 'contributivo', 5, 3),
-  f('837000084', 'MALLAMAS - EMPRESA…', 'subsidiado', 8, 2),
+  f('805001157', 'EPS SERVICIO OCCIDENTAL DE SALUD S.A. - SOS', 'contributivo', 5, 3),
+  f('805001157', 'EPS SERVICIO OCCIDENTAL DE SALUD S.A. - SOS', 'subsidiado', 8, 2),
   f('800088702', 'EPS SURAMERICANA S.A.', 'contributivo', 90, 2),
   f('830074184', 'SALUD VIDA EPS', 'contributivo', 2, 0),
   f('830074185', 'SALUD VIDA EPS', 'subsidiado', 1, 0),
@@ -75,8 +76,8 @@ const FILAS = [
     de('Coosalud').porConfirmar === 156 && de('Coosalud').estado === 'sin_base' && de('Coosalud').mes === null,
     JSON.stringify(de('Coosalud')));
   verificar('a medias: el régimen con base cuenta, el que falta queda por confirmar y se nombra',
-    de('Mallamas').noCapitan === 2 && de('Mallamas').porConfirmar === 6 && de('Mallamas').estado === 'parcial' &&
-    de('Mallamas').faltan.join() === 'Subsidiado', JSON.stringify(de('Mallamas')));
+    de('SOS').noCapitan === 2 && de('SOS').porConfirmar === 6 && de('SOS').estado === 'parcial' &&
+    de('SOS').faltan.join() === 'Subsidiado', JSON.stringify(de('SOS')));
   verificar('una EAPB sin contrato de capitación: no capita, con su nombre corto',
     de('Sura').tipo === 'sin_contrato' && de('Sura').capitan === 2 && de('Sura').noCapitan === 88 && de('Sura').estado === undefined);
   verificar('dos NIT con el mismo nombre corto son una sola EAPB', de('Salud Vida') && de('Salud Vida').personas === 3);
@@ -93,6 +94,20 @@ const FILAS = [
   const completo = api.resumirPorEapb(FILAS, todas);
   verificar('con todas las bases cargadas no queda nada por confirmar', completo.porConfirmar === 0 &&
     completo.eapbs.filter(function (e) { return e.tipo === 'capitada'; }).every(function (e) { return e.estado === 'con_base'; }));
+  /* Mallamas y AIC no son obligatorias: nadie de ellas queda por confirmar. */
+  const MALLAMAS_AIC = [f('837000084', 'MALLAMAS - EMPRESA…', 'contributivo', 5, 3), f('837000084', 'MALLAMAS - EMPRESA…', 'subsidiado', 8, 2),
+    f('817001773', 'ASOCIACION INDIGENA DEL CAUCA', 'subsidiado', 3, 1)];
+  const noObligatorias = api.resumirPorEapb(MALLAMAS_AIC, NOVIEMBRE);
+  const deNo = function (nombre) { return noObligatorias.eapbs.find(function (e) { return e.nombre === nombre; }); };
+  verificar('Mallamas con base: lo que no aparece no capita, en los dos regímenes',
+    deNo('Mallamas').tipo === 'capitada' && deNo('Mallamas').capitan === 5 && deNo('Mallamas').noCapitan === 8 &&
+    deNo('Mallamas').porConfirmar === 0 && deNo('Mallamas').estado === 'con_base', JSON.stringify(deNo('Mallamas')));
+  verificar('AIC sin base: cuenta como sin contrato, con su nombre, y quien aparece en otra base capita',
+    deNo('AIC').tipo === 'sin_contrato' && deNo('AIC').capitan === 1 && deNo('AIC').noCapitan === 2 && deNo('AIC').porConfirmar === 0 &&
+    deNo('AIC').estado === undefined && noObligatorias.porConfirmar === 0, JSON.stringify(deNo('AIC')));
+  const aicConBase = api.resumirPorEapb(MALLAMAS_AIC.slice(2), [b('AIC', 'S', '2026-11')]);
+  verificar('  y si llega la base de AIC, se usa', aicConBase.eapbs[0].tipo === 'capitada' && aicConBase.eapbs[0].estado === 'con_base' &&
+    aicConBase.eapbs[0].noCapitan === 2, JSON.stringify(aicConBase.eapbs[0]));
   const nuevaEps = api.resumirPorEapb([f('900156264', 'NUEVA EPS', 'contributivo', 10, 3)], [b('NUEVA_EPS', 'N', '2026-11')]);
   verificar('la base sin régimen (Nueva EPS) cubre a todos sus regímenes',
     nuevaEps.eapbs[0].estado === 'con_base' && nuevaEps.eapbs[0].noCapitan === 7);
@@ -205,7 +220,7 @@ const FILAS = [
     leyenda.length === 3 && leyenda[0] === 'Capita con la Red Ladera197' && /^No capita/.test(leyenda[1]) && /^Por confirmar/.test(leyenda[2]),
     leyenda.join(' | '));
   verificar('dice qué bases faltan, con el régimen de la que llegó a medias',
-    /falta[n]? las bases de Coosalud y Mallamas subsidiado/.test($('.eapb-resumen__falta').textContent), $('.eapb-resumen__falta').textContent);
+    /falta[n]? las bases de Coosalud y SOS subsidiado/.test($('.eapb-resumen__falta').textContent), $('.eapb-resumen__falta').textContent);
 
   const filas = function () { return Array.from(m.cuerpo.querySelectorAll('.eapb-fila')); };
   verificar('se ven las 6 EAPB con más personas', filas().length === 6 &&
@@ -227,8 +242,8 @@ const FILAS = [
     detalle('Coosalud') === '4 capitan (3 %) · 156 por confirmar: falta su base', detalle('Coosalud'));
   verificar('  sin contrato: lo dice, y quién aparece en otra base', detalle('Sura') === 'Sin contrato de capitación con la Red · 2 aparecen en la base de otra EAPB',
     detalle('Sura'));
-  verificar('  a medias: el régimen que falta', detalle('Mallamas') === '5 capitan (38 %) · 6 por confirmar: falta la base del régimen subsidiado',
-    detalle('Mallamas'));
+  verificar('  a medias: el régimen que falta', detalle('SOS') === '5 capitan (38 %) · 6 por confirmar: falta la base del régimen subsidiado',
+    detalle('SOS'));
   verificar('la nota cuenta personas y EAPB (sin afiliación no es una EAPB)', m.doc.getElementById('notaEapb').textContent === '500 personas · 7 EAPB',
     m.doc.getElementById('notaEapb').textContent);
   verificar('las barras crecen sólo la primera vez', $('.eapb-lista--crece') !== null);
