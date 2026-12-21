@@ -38,6 +38,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { JSDOM } = require('jsdom');
 
 const BASE = path.join(__dirname, '..');
@@ -56,6 +57,24 @@ function check(nombre, cond, detalle) {
    anexo, dirección y reglas.js, el mismo archivo que corre el navegador. */
 const motor = obtenerMotor();
 const CODIGO = '76001-EBS074-7KMG-0003-20261203';
+
+/* El reloj del caso. La ficha ficticia es del 20/11/2026 y RN-016 no admite
+   fichas de más de 30 días: con el reloj de verdad, la prueba empezó a fallar
+   el 21/12/2026 sin que nada hubiera cambiado. Aquí «hoy» es el 3/12/2026,
+   el día de la tableta, en el motor del servidor (su propio contexto de vm) y
+   en la aplicación de jsdom (su propia ventana). El reloj sigue andando —sólo
+   se corre de fecha—, para no congelar lo que mide tiempos con Date.now(). */
+const HOY_DEL_CASO = '2026-12-03T10:00:00';
+const RELOJ_DEL_CASO = '(function () {' +
+  'var Real = Date;' +
+  'var desfase = new Real(' + JSON.stringify(HOY_DEL_CASO) + ').getTime() - Real.now();' +
+  'class Reloj extends Real {' +
+  '  constructor() { if (arguments.length === 0) super(Real.now() + desfase); else super(...arguments); }' +
+  '  static now() { return Real.now() + desfase; }' +
+  '}' +
+  'Date = Reloj;' +
+  '})();';
+vm.runInContext(RELOJ_DEL_CASO, motor);
 
 /* La ficha ficticia completa (visita del 20/11/2026), con el 1.er y el 2.º
    seguimiento de la vivienda el mismo día de la visita: el caso de la tableta. */
@@ -225,7 +244,8 @@ function montar(locales) {
   const avisos = [];
   const errores = [];
   window.addEventListener('error', (e) => errores.push(e.message));
-  window.eval(fuentes + ';\nwindow.__api = { sincronizarEncuestas, abrirCorreccionDeEncuesta, recolectarDatosFormulario };');
+  window.eval(RELOJ_DEL_CASO);
+  window.eval(fuentes +';\nwindow.__api = { sincronizarEncuestas, abrirCorreccionDeEncuesta, recolectarDatosFormulario };');
   window.document.dispatchEvent(new window.Event('DOMContentLoaded', { bubbles: true }));
   window.Swal = { fire: (o) => { avisos.push(o); return Promise.resolve({ isConfirmed: true }); } };
   return { window, doc: window.document, api: window.__api, almacen, enviados, avisos, errores };
