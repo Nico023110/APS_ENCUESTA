@@ -16,6 +16,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { viviendaAnexo, familiaAnexo, integranteAnexo } = require('./_anexo_datos');
 const { construirExcel } = require('../api/_excel_fichas');
+const { letraColumna } = require('../api/_xlsx');
 const { obtenerMotor } = require('../api/_validacion');
 const { CAMPOS_FICHA } = require('../api/_campos_ficha');
 
@@ -171,6 +172,15 @@ const ti = hInt[2];
 const ci = (t) => ti.indexOf(t);
 verificar('Una fila por persona', Object.keys(hInt).length === 2 + 3, Object.keys(hInt).length);
 const nino = hInt[4], migrante = hInt[5];
+verificar('Territorio de cada persona en la segunda columna, escrito igual que en «Fichas»', ti[1] === '7. Territorio' &&
+  hInt[3][1] === 'T48 · Comuna 3' && nino[1] === f1[col('7. Territorio')] && migrante[1] === 'T216 · La Buitrera 7 (rural)' &&
+  migrante[1] === f2[col('7. Territorio')], [ti[1], hInt[3][1], nino[1], migrante[1]].join(' / '));
+verificar('El autofiltro de Integrantes abarca todos sus títulos y a todas las personas',
+  archivos['xl/worksheets/sheet4.xml'].indexOf('<autoFilter ref="A2:' + letraColumna(ti.length - 1) + '5"/>') !== -1,
+  (archivos['xl/worksheets/sheet4.xml'].match(/<autoFilter[^>]*>/) || ['sin autofiltro'])[0]);
+verificar('Las demás columnas siguen en su sitio: familia, integrante y nombre después del territorio',
+  hInt[3][ci('N.° de familia')] === 1 && hInt[3][ci('26. ID de la familia')] === 'T48MT01H0001F0001' && nino[ci('N.° de integrante')] === 2 &&
+  ti.length === 6 + CAMPOS_FICHA.integrante.length, ti.length + ' / ' + (6 + CAMPOS_FICHA.integrante.length));
 verificar('Nombre completo, edad, sexo y país escritos', /^Ana María Gómez Ruiz/.test(hInt[3][ci('Nombre completo')]) &&
   nino[ci('Edad (cálculo automático)')] === '8 años' && nino[ci('66. Sexo')] === 'Hombre' && migrante[ci('65. País de origen')] === 'Venezuela',
   [nino[ci('Edad (cálculo automático)')], migrante[ci('65. País de origen')]].join(' / '));

@@ -9,7 +9,7 @@
      Resumen         período, quién lo generó, totales y qué trae cada hoja
      Fichas          una fila por ficha: entorno, vivienda y resumen
      Familias        una fila por familia caracterizada
-     Integrantes     una fila por persona
+     Integrantes     una fila por persona, con el territorio de su ficha
      Acciones        acciones del plan de cuidado (vivienda, familia, persona)
      Seguimientos    seguimientos a la acción concertada
      Alertas         lo que el motor de reglas detecta en cada ficha
@@ -141,6 +141,9 @@ function construirExcel(opciones) {
 
   const columnasIntegrante = columnasDe('integrante', [
     { titulo: '15. Código de la ficha', grupo: 'Ficha', ancho: 34, valor: function (i, ctx) { return ctx.encuesta.codigoFicha; } },
+    /* El de su ficha, escrito igual que en «Fichas»: se filtra aquí mismo, sin
+       pasar por la otra hoja a buscar los códigos. */
+    { titulo: '7. Territorio', grupo: 'Ficha', ancho: 32, valor: function (i, ctx) { return especiales.ficha.territorio(ctx.encuesta); } },
     { titulo: 'N.° de familia', grupo: 'Ficha', ancho: 9, valor: function (i, ctx) { return ctx.numeroFamilia; } },
     { titulo: '26. ID de la familia', grupo: 'Ficha', ancho: 22, valor: function (i, ctx) { return ctx.familia.idFamilia || null; } },
     { titulo: 'N.° de integrante', grupo: 'Ficha', ancho: 10, valor: function (i, ctx) { return ctx.numeroIntegrante; } },
@@ -251,7 +254,7 @@ function construirExcel(opciones) {
       [['Hojas', ESTILO.etiqueta]],
       [['Fichas', ESTILO.etiqueta], 'Una fila por ficha: entorno, equipo, vivienda y resumen de alertas y plan.'],
       [['Familias', ESTILO.etiqueta], 'Una fila por familia caracterizada.'],
-      [['Integrantes', ESTILO.etiqueta], 'Una fila por persona, con su caracterización de salud.'],
+      [['Integrantes', ESTILO.etiqueta], 'Una fila por persona, con su caracterización de salud. Se puede filtrar por territorio en la segunda columna.'],
       [['Acciones', ESTILO.etiqueta], 'Acciones e intervenciones del plan de cuidado de la vivienda, la familia y la persona.'],
       [['Seguimientos', ESTILO.etiqueta], 'Seguimientos a la acción de cuidado concertada.'],
       [['Alertas', ESTILO.etiqueta], 'Lo que la ficha activa: prioridad, qué hacer y si ya tiene conducta registrada.'],
