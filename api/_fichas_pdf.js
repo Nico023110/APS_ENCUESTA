@@ -21,14 +21,17 @@
      (roles.accesoAFichaCompleta, la misma regla de la impresión suelta).
      Por integrante, las personas cuya fecha de caracterización está en el
      período; por ficha, las fichas con alguna visita en el período.
-     Filtros: EBS, territorio, quién caracterizó, y un documento o un código
-     de ficha. Las opciones de cada filtro son las que hay en el período con
-     los demás filtros puestos.
+     Filtros: EBS, territorio, EAPB, quién caracterizó, y un documento o un
+     código de ficha. La EAPB es la de cada persona en esa visita (ítem 76),
+     agrupada por entidad como el reporte por EAPB de Inicio; por ficha,
+     entran las fichas con alguien de esa EAPB. Las opciones de cada filtro
+     son las que hay en el período con los demás filtros puestos.
 
    SEGURIDAD
      - El resumen no trae datos de la población: cuentas y las opciones de
-       los filtros (EBS, territorios y, para quien ve la productividad de
-       todos, los nombres del personal; los demás sólo se ven a sí mismos).
+       los filtros (EBS, territorios, EAPB y, para quien ve la productividad
+       de todos, los nombres del personal; los demás sólo se ven a sí
+       mismos).
      - Antes del primer byte quedan en la auditoría cada persona o ficha
        entregada (aud.acceso_sensible, grupo «impresion_lote») y el lote
        (aud.evento, entidad «fichas_pdf»), en una sola sentencia. Sin
@@ -52,6 +55,7 @@ const { leerFichasCompletas, nombresDeAcciones } = require('./_ficha_completa');
 const { identificadoresSispro } = require('./_reporte_sispro');
 const { fichaEnPdf } = require('./_ficha_pdf');
 const { crearZip } = require('./_zip');
+const { entidadDeEapb } = require('./_poblacion_capitada');
 
 const MAX_DIAS = 366;
 /* Por descarga: unos 40 KB por PDF de integrante, ~80 MB y alrededor de un
@@ -65,6 +69,8 @@ const MODOS = ['persona', 'ficha'];
 const FORMATOS = ['resumen', 'pdf'];
 const CODIGO = /^[A-Za-z0-9_-]{1,20}$/;
 const ID = /^[1-9]\d{0,17}$/;
+/* La clave de una EAPB (entidadDeEapb): su código en la lista o su NIT. */
+const CLAVE_EAPB = /^[A-Za-z0-9_]{1,30}$/;
 const BUSQUEDA = /^[A-Za-z0-9 .-]{1,60}$/;
 /* El resumen se pide a cada cambio de filtro: lo del período se guarda un
    minuto por usuario. La descarga siempre vuelve a leer. */
@@ -102,10 +108,12 @@ function validarPedido(cuerpo) {
 
   const ebs = textoDe(datos.ebs);
   const territorio = textoDe(datos.territorio);
+  const eapb = textoDe(datos.eapb);
   const responsable = textoDe(datos.responsable);
   const buscar = textoDe(datos.buscar);
   if (ebs && !CODIGO.test(ebs)) return { error: 'El EBS no es válido.' };
   if (territorio && !CODIGO.test(territorio)) return { error: 'El territorio no es válido.' };
+  if (eapb && !CLAVE_EAPB.test(eapb)) return { error: 'La EAPB no es válida.' };
   if (responsable && !ID.test(responsable)) return { error: 'La persona que caracterizó no es válida.' };
   if (buscar && !BUSQUEDA.test(buscar)) return { error: 'Escriba un número de documento o un código de ficha.' };
   /* Un documento (con o sin puntos) o un código de ficha (lleva guiones). */
@@ -116,7 +124,7 @@ function validarPedido(cuerpo) {
 
   return {
     desde: datos.desde, hasta: datos.hasta, formato: formato, modo: modo,
-    ebs: ebs, territorio: territorio, responsable: responsable,
+    ebs: ebs, territorio: territorio, eapb: eapb, responsable: responsable,
     buscar: buscar ? { codigo: buscar.replace(/\s+/g, '').toUpperCase(), documento: documento } : null
   };
 }
@@ -151,15 +159,19 @@ const SQL_FICHAS = `
 
 /* Los integrantes de esas fichas. `posicion` es su lugar en la ficha leída
    (familias por consecutivo, integrantes por orden: el mismo orden de
-   api/_ficha_completa.js), que es su lugar en modelo.personas. */
+   api/_ficha_completa.js), que es su lugar en modelo.personas. Su EAPB, por
+   NIT como la cuenta el reporte por EAPB (api/_poblacion_capitada.js). */
 const SQL_PERSONAS = `
   SELECT ff.ficha_id, i.id AS integrante_id, p.numero_id,
          COALESCE(i.visita_numero, 1) AS visita,
+         CASE WHEN i.eapb_codigo IS NULL THEN NULL ELSE COALESCE(e.nit, i.eapb_codigo) END AS eapb_nit,
+         e.nombre AS eapb_nombre,
          row_number() OVER (PARTITION BY ff.ficha_id ORDER BY fa.consecutivo, ff.id, i.orden, i.id) AS posicion
     FROM aps.integrante i
     JOIN aps.familia_ficha ff ON ff.id = i.familia_ficha_id
     JOIN aps.familia fa       ON fa.id = ff.familia_id
     JOIN aps.persona p        ON p.id = i.persona_id
+    LEFT JOIN cat.eapb e      ON e.codigo = i.eapb_codigo
    WHERE ff.ficha_id = ANY($1::bigint[])
    ORDER BY ff.ficha_id, posicion
 `;
@@ -207,13 +219,16 @@ async function seleccionar(pool, pedido, usuario) {
          la ficha, como en imprimir_ficha.js). */
       const numero = Number(p.visita) > 1 ? Number(p.visita) : 1;
       const visita = ficha.visitas.find(function (v) { return v.numero === numero; }) || ficha.visitas[0];
+      const eapb = entidadDeEapb(p.eapb_nit, p.eapb_nombre);
       ficha.personas.push({
         integranteId: String(p.integrante_id),
         posicion: Number(p.posicion),
         numeroId: p.numero_id === null || p.numero_id === undefined ? '' : String(p.numero_id),
         documento: CRUCE.documentoDeCruce(p.numero_id),
         fecha: visita.fecha,
-        caracterizo: visita.responsable
+        caracterizo: visita.responsable,
+        eapb: eapb.clave,
+        eapbNombre: eapb.nombre
       });
     });
   }
@@ -253,14 +268,18 @@ function unicos(lista) {
 
 /* Lo que sería un archivo, antes de los filtros: cada persona caracterizada
    en el período, o cada ficha con alguna visita en el período. `responsables`
-   son quienes caracterizaron lo que entra; `documentos`, para la búsqueda. */
+   son quienes caracterizaron lo que entra; `documentos`, para la búsqueda;
+   `eapbs`, las de sus personas. */
 function elementos(seleccion, pedido) {
   if (pedido.modo === 'persona') {
     const items = [];
     seleccion.fichas.forEach(function (ficha) {
       ficha.personas.forEach(function (persona) {
         if (!enPeriodo(pedido, persona.fecha)) return;
-        items.push({ ficha: ficha, personas: [persona], responsables: [persona.caracterizo], documentos: [persona.documento] });
+        items.push({
+          ficha: ficha, personas: [persona], responsables: [persona.caracterizo],
+          documentos: [persona.documento], eapbs: [persona.eapb]
+        });
       });
     });
     return items;
@@ -272,7 +291,8 @@ function elementos(seleccion, pedido) {
       ficha: ficha,
       personas: ficha.personas,
       responsables: unicos(visitas.map(function (v) { return v.responsable; })),
-      documentos: ficha.personas.map(function (p) { return p.documento; })
+      documentos: ficha.personas.map(function (p) { return p.documento; }),
+      eapbs: unicos(ficha.personas.map(function (p) { return p.eapb; }))
     };
   }).filter(Boolean);
 }
@@ -281,6 +301,7 @@ function elementos(seleccion, pedido) {
 function pasa(item, pedido, omitir) {
   if (omitir !== 'ebs' && pedido.ebs && item.ficha.equipo !== pedido.ebs) return false;
   if (omitir !== 'territorio' && pedido.territorio && item.ficha.territorio !== pedido.territorio) return false;
+  if (omitir !== 'eapb' && pedido.eapb && item.eapbs.indexOf(pedido.eapb) === -1) return false;
   if (omitir !== 'responsable' && pedido.responsable && item.responsables.indexOf(pedido.responsable) === -1) return false;
   if (pedido.buscar) {
     const porCodigo = String(item.ficha.codigo || '').toUpperCase() === pedido.buscar.codigo;
@@ -301,10 +322,12 @@ const comparar = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
 async function opcionesDe(pool, items, pedido, usuario) {
   const ebs = new Set();
   const territorios = new Set();
+  const eapbs = new Map();
   const responsables = new Set();
   items.forEach(function (item) {
     if (pasa(item, pedido, 'ebs')) ebs.add(item.ficha.equipo);
     if (item.ficha.territorio && pasa(item, pedido, 'territorio')) territorios.add(item.ficha.territorio);
+    if (pasa(item, pedido, 'eapb')) item.personas.forEach(function (p) { eapbs.set(p.eapb, p.eapbNombre); });
     if (pasa(item, pedido, 'responsable')) item.responsables.forEach(function (r) { responsables.add(r); });
   });
   const veATodos = roles.puede(usuario.rol, 'productividad.ver');
@@ -325,6 +348,10 @@ async function opcionesDe(pool, items, pedido, usuario) {
     ebs: Array.from(ebs).sort(comparar),
     territorios: Array.from(territorios).sort(comparar).map(function (codigo) {
       return { codigo: codigo, nombre: territorio.get(codigo) || null };
+    }),
+    /* Por nombre, y «Sin afiliación» al final, como en el reporte por EAPB. */
+    eapbs: Array.from(eapbs, function (par) { return { clave: par[0], nombre: par[1] }; }).sort(function (a, b) {
+      return (a.clave === 'SIN_AFILIACION') - (b.clave === 'SIN_AFILIACION') || comparar(a.nombre, b.nombre);
     }),
     responsables: propios.map(function (id) { return { id: id, nombre: persona.get(id) || 'Sin nombre' }; })
       .sort(function (a, b) { return comparar(a.nombre, b.nombre); })
@@ -369,6 +396,7 @@ function nombreDelLote(pedido) {
     fechaCompacta(pedido.desde), fechaCompacta(pedido.hasta)]
     .concat(pedido.ebs ? [seguro(pedido.ebs)] : [])
     .concat(pedido.territorio ? [seguro(pedido.territorio)] : [])
+    .concat(pedido.eapb ? [seguro(pedido.eapb.replace(/_/g, '-'))] : [])
     .join('_') + '.zip';
 }
 
@@ -395,8 +423,8 @@ async function resumir(pool, pedido, usuario) {
 
   /* Las del período que no puede imprimir (las diligenció otra persona de
      su EBS): se cuentan, sin decir cuáles. Con una búsqueda o un filtro por
-     persona no vienen al caso. */
-  const ajenas = pedido.buscar || pedido.responsable ? 0 : seleccion.ajenas.filter(function (f) {
+     persona o por EAPB no vienen al caso (de ésas no se leen las personas). */
+  const ajenas = pedido.buscar || pedido.responsable || pedido.eapb ? 0 : seleccion.ajenas.filter(function (f) {
     return f.visitas.some(function (v) { return enPeriodo(pedido, v.fecha); }) &&
       (!pedido.ebs || f.equipo === pedido.ebs) && (!pedido.territorio || f.territorio === pedido.territorio);
   }).length;
@@ -426,7 +454,7 @@ async function registrar(pool, usuario, pedido, elegidos, nombreArchivo) {
   const detalle = Object.assign({
     archivo: nombreArchivo, modo: pedido.modo, desde: pedido.desde, hasta: pedido.hasta,
     filtros: {
-      ebs: pedido.ebs || null, territorio: pedido.territorio || null,
+      ebs: pedido.ebs || null, territorio: pedido.territorio || null, eapb: pedido.eapb || null,
       responsable: pedido.responsable || null, busqueda: Boolean(pedido.buscar)
     }
   }, cuentas(pedido, elegidos));

@@ -57,6 +57,7 @@ const RESUMEN_PDF = {
   opciones: {
     ebs: ['EBS12', 'EBS13'],
     territorios: [{ codigo: 'T48', nombre: 'San Cayetano' }],
+    eapbs: [{ clave: 'COOSALUD', nombre: 'Coosalud' }, { clave: 'SIN_AFILIACION', nombre: 'Sin afiliación' }],
     responsables: [{ id: '101', nombre: '<img src=x onerror="window.__inyectadoPdf=1">' }, { id: '102', nombre: 'Enfermera Dos' }]
   }
 };
@@ -317,7 +318,8 @@ async function principal() {
   const r1 = (w3.__peticionesPdf || [])[0] || {};
   verificar('al abrirla pide el resumen por POST con la cabecera anti-CSRF: por integrante, el mes anterior',
     r1.metodo === 'POST' && r1.csrf === 'fetch' && r1.cuerpo.formato === 'resumen' && r1.cuerpo.modo === 'persona' &&
-    r1.cuerpo.desde === iso(inicio) && r1.cuerpo.hasta === iso(fin) && r1.cuerpo.ebs === '' && r1.cuerpo.buscar === '', JSON.stringify(r1));
+    r1.cuerpo.desde === iso(inicio) && r1.cuerpo.hasta === iso(fin) && r1.cuerpo.ebs === '' && r1.cuerpo.eapb === '' &&
+    r1.cuerpo.buscar === '', JSON.stringify(r1));
   verificar('pinta cuántos PDF y de cuántas fichas',
     Array.from(d3.querySelectorAll('#pdfCifras .reporte__cifra-valor')).map(function (x) { return x.textContent; }).join(',') === '3,2');
   const avisosPdf = d3.getElementById('pdfAvisos').textContent;
@@ -329,6 +331,7 @@ async function principal() {
   const opcionesDe = function (id) { return Array.from(d3.getElementById(id).options).map(function (o) { return o.value + '=' + o.textContent; }).join('|'); };
   verificar('llena los filtros con lo que hay en el período',
     opcionesDe('pdfEbs') === '=Todos los EBS|EBS12=EBS12|EBS13=EBS13' && opcionesDe('pdfTerritorio') === '=Todos los territorios|T48=T48 — San Cayetano' &&
+    opcionesDe('pdfEapb') === '=Todas las EAPB|COOSALUD=Coosalud|SIN_AFILIACION=Sin afiliación' &&
     d3.getElementById('pdfResponsable').options.length === 3, opcionesDe('pdfEbs') + ' / ' + opcionesDe('pdfTerritorio'));
   verificar('lo que llega del servidor se pinta como texto, no como HTML',
     d3.querySelector('#descargaPdf img') === null && w3.__inyectadoPdf === undefined &&
@@ -344,6 +347,12 @@ async function principal() {
   d3.getElementById('pdfEbs').dispatchEvent(new w3.Event('change'));
   await esperar(60);
   verificar('elegir un EBS lo manda en el resumen', w3.__peticionesPdf[w3.__peticionesPdf.length - 1].cuerpo.ebs === 'EBS13');
+  d3.getElementById('pdfEapb').value = 'COOSALUD';
+  d3.getElementById('pdfEapb').dispatchEvent(new w3.Event('change'));
+  await esperar(60);
+  const conEapb = w3.__peticionesPdf[w3.__peticionesPdf.length - 1].cuerpo;
+  verificar('y elegir una EAPB también, junto con los demás filtros', conEapb.eapb === 'COOSALUD' && conEapb.ebs === 'EBS13' &&
+    d3.getElementById('pdfEapb').value === 'COOSALUD', JSON.stringify(conEapb));
 
   const pedidasAntes = w3.__peticionesPdf.length;
   d3.getElementById('pdfBuscar').value = '1.144.099.023';
@@ -358,6 +367,7 @@ async function principal() {
   const r4 = w3.__peticionesPdf[w3.__peticionesPdf.length - 1];
   verificar('«Descargar» pide los PDF por POST con los filtros y la cabecera anti-CSRF',
     r4.metodo === 'POST' && r4.csrf === 'fetch' && r4.cuerpo.formato === 'pdf' && r4.cuerpo.ebs === 'EBS13' && r4.cuerpo.modo === 'persona' &&
+    r4.cuerpo.eapb === 'COOSALUD' &&
     r4.cuerpo.buscar === '1.144.099.023', JSON.stringify(r4));
   verificar('  y guarda el ZIP con el nombre que manda el servidor', w3.__descargas.indexOf(RESUMEN_PDF.nombreArchivo) !== -1, JSON.stringify(w3.__descargas));
   verificar('  y al terminar todo queda como antes: sin aviso de avance ni botón de cancelar, filtros activos',

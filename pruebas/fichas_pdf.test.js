@@ -43,14 +43,33 @@ function verificar(nombre, condicion, detalle) {
      2  fichaIncompleta, EBS12, de 102, territorio T49.
      3  fichaIncompleta con otro código, EBS13, de 103, el 2026-11-10.
      4  fichaIncompleta con otro código, EBS12, de 101, el mismo día que la
-        2 y con las mismas personas (la segunda, sin documento). */
+        2 y con las mismas personas (la segunda, sin documento).
+   La EAPB de todos es Coosalud (ESS024), salvo 9990000101 en la 1 (SOS),
+   9990000106 en la 1 (sin afiliación) y 9990000202 en la 3 (Sura, que no
+   está en la lista de EAPB con contrato: va por su NIT). */
 
 function copia(objeto) { return JSON.parse(JSON.stringify(objeto)); }
+
+/* cat.eapb, lo que hace falta. */
+const CATALOGO_EAPB = {
+  ESS024: { nit: '800249241', nombre: 'COOSALUD ESS EPS-S' },
+  EPS018: { nit: '805001157', nombre: 'ENTIDAD PROMOTORA DE SALUD SERVICIO OCCIDENTAL DE SALUD S.A. S.O.S.' },
+  EPS010: { nit: '800088702', nombre: 'EPS SURAMERICANA S.A.' }
+};
+
+function ponerEapb(encuesta, numeroId, codigo) {
+  encuesta.familias.forEach(function (familia) {
+    (familia.integrantes || []).forEach(function (integrante) {
+      if (integrante.numeroId === numeroId) integrante.eapb = codigo;
+    });
+  });
+}
 
 const ENCUESTAS = {};
 ENCUESTAS['1'] = (function () {
   const e = fichaCompleta('76001-EBS12-EJEM-0001-20261120');
   e.familias[2].integrantes[e.familias[2].integrantes.length - 1].visitaNumero = 2;
+  ponerEapb(e, '9990000101', 'EPS018');
   return e;
 })();
 ENCUESTAS['2'] = fichaIncompleta('76001-EBS12-EJEM-0002-20261120');
@@ -58,6 +77,7 @@ ENCUESTAS['3'] = (function () {
   const e = fichaIncompleta('76001-EBS13-EJEM-0003-20261110');
   e.fechaDiligenciamiento = '2026-11-10';
   e.equipoSaludId = 'EBS13';
+  ponerEapb(e, '9990000202', 'EPS010');
   return e;
 })();
 ENCUESTAS['4'] = (function () {
@@ -83,8 +103,10 @@ function personasDe(id) {
   ENCUESTAS[id].familias.forEach(function (familia) {
     (familia.integrantes || []).forEach(function (integrante) {
       const posicion = filas.length + 1;
+      const eapb = integrante.eapb ? CATALOGO_EAPB[integrante.eapb] : null;
       filas.push({ ficha_id: id, integrante_id: String(Number(id) * 100 + posicion), numero_id: integrante.numeroId,
-        visita: integrante.visitaNumero || 1, posicion: String(posicion) });
+        visita: integrante.visitaNumero || 1, posicion: String(posicion),
+        eapb_nit: integrante.eapb ? (eapb ? eapb.nit : integrante.eapb) : null, eapb_nombre: eapb ? eapb.nombre : null });
     });
   });
   return filas;
@@ -426,6 +448,8 @@ async function principal() {
     LOTE.validarPedido(Object.assign({ modo: 'todo' }, NOV)).error &&
     LOTE.validarPedido(Object.assign({ ebs: "EBS12' OR 1=1" }, NOV)).error &&
     LOTE.validarPedido(Object.assign({ responsable: 'abc' }, NOV)).error &&
+    LOTE.validarPedido(Object.assign({ eapb: "SOS' --" }, NOV)).error &&
+    pedido({ eapb: 'COOSALUD' }).eapb === 'COOSALUD' && pedido().eapb === '' &&
     LOTE.validarPedido(Object.assign({ buscar: '<script>' }, NOV)).error &&
     LOTE.validarPedido(Object.assign({ buscar: '123' }, NOV)).error &&
     !pedido().error && pedido().modo === 'persona' && pedido().formato === 'resumen');
@@ -470,6 +494,9 @@ async function principal() {
   verificar('La coordinación ve todos los EBS y a todo el personal',
     baseActual.registro.alcance === null && r.archivos === 13 && r.opciones.ebs.join() === 'EBS12,EBS13' &&
     r.opciones.responsables.map(function (p) { return p.nombre; }).join() === 'Auxiliar Uno,Enfermera Dos,Médico Tres', JSON.stringify(r.opciones));
+  verificar('  las EAPB del período, por entidad y con su nombre corto, «Sin afiliación» al final',
+    JSON.stringify(r.opciones.eapbs) === JSON.stringify([{ clave: 'COOSALUD', nombre: 'Coosalud' }, { clave: 'SOS', nombre: 'SOS' },
+      { clave: '800088702', nombre: 'Sura' }, { clave: 'SIN_AFILIACION', nombre: 'Sin afiliación' }]), JSON.stringify(r.opciones.eapbs));
   r = await resumir(coordinacion, { ebs: 'EBS13' });
   verificar('  filtro por EBS', r.archivos === 2 && r.fichas === 1 && r.nombreArchivo === 'Fichas_PDF_por_integrante_20261101_20261130_EBS13.zip');
   r = await resumir(coordinacion, { territorio: 'T49' });
@@ -479,6 +506,19 @@ async function principal() {
   verificar('  por quien caracterizó', r.archivos === 2 && r.fichas === 1);
   r = await resumir(coordinacion, Object.assign({ responsable: '102' }, DIC));
   verificar('  en la visita 2 cuenta quien hizo esa visita, no quien diligenció la ficha', r.archivos === 1);
+  r = await resumir(coordinacion, { eapb: 'COOSALUD' });
+  verificar('  por EAPB: las personas que tenían esa EAPB en esa visita, y el ZIP lo dice',
+    r.archivos === 10 && r.fichas === 4 && r.nombreArchivo === 'Fichas_PDF_por_integrante_20261101_20261130_COOSALUD.zip' &&
+    r.opciones.eapbs.length === 4, JSON.stringify(r));
+  r = await resumir(coordinacion, { eapb: '800088702' });
+  verificar('  una EAPB sin contrato va por su NIT; los EBS que se ofrecen son los de quienes están en ella',
+    r.archivos === 1 && r.fichas === 1 && r.opciones.ebs.join() === 'EBS13', JSON.stringify(r));
+  r = await resumir(coordinacion, { eapb: 'SIN_AFILIACION' });
+  verificar('  «Sin afiliación»: quien no tiene EAPB', r.archivos === 1 && r.fichas === 1, JSON.stringify(r));
+  r = await resumir(coordinacion, { eapb: 'SOS', modo: 'ficha' });
+  verificar('  por ficha, entran enteras las fichas con alguien de esa EAPB', r.archivos === 1 && r.personas === 8, JSON.stringify(r));
+  r = await resumir(tecnico, { eapb: 'COOSALUD' });
+  verificar('  con filtro de EAPB no se cuentan las fichas que no puede imprimir', r.archivos === 7 && r.ajenas === 0, JSON.stringify(r));
   r = await resumir(coordinacion, { buscar: '9.990.000.201' });
   verificar('  por documento: esa persona en cada ficha donde está', r.archivos === 3 && r.fichas === 3);
   r = await resumir(coordinacion, { buscar: '76001-ebs12-ejem-0001-20261120' });
@@ -532,6 +572,12 @@ async function principal() {
   verificar('  y el evento del lote, sin documentos', aud && aud[4] === 'pdf_por_integrante' && detalle.archivos === 11 &&
     detalle.archivo === 'Fichas_PDF_por_integrante_20261101_20261130.zip' && aud[5].indexOf('9990000') === -1, aud && aud[5]);
   verificar('  y el turno queda libre al terminar', LOTE.enCurso.total === 0 && LOTE.enCurso.usuarios.size === 0);
+
+  d = await descargar(usuario('lider_ebs', { equipoSaludId: null, funcionarioId: 500 }), { eapb: 'SOS' });
+  const detalleEapb = d.registro.auditorias[0] ? JSON.parse(d.registro.auditorias[0][5]) : {};
+  verificar('Con filtro de EAPB sale sólo esa persona, y el evento guarda la EAPB del filtro',
+    d.res.cabeceras['X-Nombre-Archivo'] === '9990000101_20261120.pdf' && detalleEapb.filtros && detalleEapb.filtros.eapb === 'SOS' &&
+    detalleEapb.archivos === 1, JSON.stringify(detalleEapb));
 
   d = await descargar(profesional, DIC);
   verificar('Un solo archivo: el PDF mismo, con el documento y la fecha de su visita',

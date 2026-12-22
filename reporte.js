@@ -395,7 +395,7 @@
   }
 
   const PERIODOS_PDF = { mes: mesActual, 'mes-anterior': mesAnterior, anio: ultimoAnio };
-  const FILTROS_PDF = ['pdfEbs', 'pdfTerritorio', 'pdfResponsable'];
+  const FILTROS_PDF = ['pdfEbs', 'pdfTerritorio', 'pdfEapb', 'pdfResponsable'];
 
   /* turno: el último resumen pedido (uno viejo que llega tarde no se pinta);
      control: la descarga en curso, para cancelarla. */
@@ -421,7 +421,8 @@
   function filtrosPdf() {
     return {
       modo: modoPdf(), desde: $('pdfDesde').value, hasta: $('pdfHasta').value,
-      ebs: $('pdfEbs').value, territorio: $('pdfTerritorio').value, responsable: $('pdfResponsable').value,
+      ebs: $('pdfEbs').value, territorio: $('pdfTerritorio').value, eapb: $('pdfEapb').value,
+      responsable: $('pdfResponsable').value,
       buscar: $('pdfBuscar').value.trim()
     };
   }
@@ -521,6 +522,9 @@
     llenarOpcionesPdf($('pdfTerritorio'), (o.territorios || []).map(function (t) {
       return { valor: t.codigo, texto: t.nombre ? t.codigo + ' — ' + t.nombre : t.codigo };
     }), 'Todos los territorios');
+    llenarOpcionesPdf($('pdfEapb'), (o.eapbs || []).map(function (e) {
+      return { valor: e.clave, texto: e.nombre };
+    }), 'Todas las EAPB');
     llenarOpcionesPdf($('pdfResponsable'), (o.responsables || []).map(function (p) {
       return { valor: String(p.id), texto: p.nombre };
     }), 'Todo el personal');

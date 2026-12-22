@@ -9154,6 +9154,9 @@ div.productividad__vacio p { margin: 0; max-width: 60ch; }
 .descarga__modo-texto strong { font-weight: 700; color: var(--ink-900); }
 .radio-pill:has(input:checked) .descarga__modo-texto strong { color: var(--brand-800); }
 .descarga__modo-detalle { font-size: var(--fs-small); font-weight: 400; line-height: 1.45; color: var(--ink-500); }
+/* Con el EBS a la vista son cinco filtros: la búsqueda ocupa todo el ancho
+   en vez de dejar un hueco al lado. */
+#formPdf .form-grid:has([data-campo="ebs"]:not([hidden])) [data-campo="buscar"] { --ancho: 12; }
 .descarga__cifras { margin-bottom: 0; }
 .descarga__cifras:empty { display: none; }
 .descarga__avisos { margin: 0; padding: 0; list-style: none; }

@@ -2401,6 +2401,10 @@
               <label for="pdfTerritorio">Territorio</label>
               <select id="pdfTerritorio" name="territorio"><option value="">Todos los territorios</option></select>
             </div>
+            <div class="field" data-campo="eapb">
+              <label for="pdfEapb">EAPB</label>
+              <select id="pdfEapb" name="eapb"><option value="">Todas las EAPB</option></select>
+            </div>
             <div class="field" data-campo="responsable">
               <label for="pdfResponsable">Quién caracterizó</label>
               <select id="pdfResponsable" name="responsable"><option value="">Todo el personal</option></select>
@@ -2410,7 +2414,7 @@
               <input type="text" id="pdfBuscar" name="buscar" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Todas las personas">
             </div>
           </div>
-          <p class="field-hint reporte__criterio" id="pdfCriterio">Por integrante entra cada persona cuya fecha de caracterización está en el período: la de la visita en que se le caracterizó. Por ficha, las fichas con alguna visita en el período. Sólo salen las fichas con consentimiento que usted puede imprimir.</p>
+          <p class="field-hint reporte__criterio" id="pdfCriterio">Por integrante entra cada persona cuya fecha de caracterización está en el período: la de la visita en que se le caracterizó. Por ficha, las fichas con alguna visita en el período. La EAPB es la que tenía cada persona en esa visita (ítem 76); por ficha, entran las fichas con alguien de esa EAPB. Sólo salen las fichas con consentimiento que usted puede imprimir.</p>
 
           <div class="descarga__contenido">
             <p class="descarga__etiqueta" id="pdfCuentaTitulo">Qué sale con estos filtros</p>

@@ -223,6 +223,22 @@ function nombreLegible(nombre) {
   }).join(' ');
 }
 
+/* La entidad de una EAPB del ítem 76, como la agrupa el reporte por EAPB:
+   por NIT (una entidad tiene un código por régimen, y Coosalud dos NIT),
+   con su nombre corto. `nit`: el de cat.eapb, o el código si el catálogo no
+   lo tiene; vacío si la persona no está afiliada. La clave es estable para
+   filtrar (api/_fichas_pdf.js): el código de las EAPB de la lista, o el NIT. */
+function entidadDeEapb(nit, nombreCatalogo) {
+  if (!nit) return { clave: 'SIN_AFILIACION', nombre: 'Sin afiliación' };
+  const n = String(nit);
+  const propia = EAPB.find(function (e) { return e.nits.indexOf(n) !== -1; });
+  if (propia) return { clave: propia.codigo, nombre: propia.nombre };
+  return {
+    clave: n.replace(/[^A-Za-z0-9]/g, '').slice(0, 30) || 'OTRA',
+    nombre: NOMBRES_CORTOS[n] || nombreLegible(nombreCatalogo) || 'EAPB ' + n
+  };
+}
+
 /* La última visita de cada vivienda de las fichas del alcance —como el
    tablero y el Inicio—, y de cada persona su integrante más reciente. Por
    EAPB (agrupada por NIT: una entidad tiene un código por régimen) y
@@ -282,7 +298,7 @@ function resumirPorEapb(filas, bases) {
     if (!nit) { clave = 'sin_afiliacion'; nombre = 'Sin afiliación'; tipo = 'sin_afiliacion'; }
     else if (capitada) { clave = capitada.codigo; nombre = capitada.nombre; tipo = 'capitada'; }
     else {
-      nombre = (propia && propia.nombre) || NOMBRES_CORTOS[nit] || nombreLegible(f.nombre) || 'EAPB ' + nit;
+      nombre = entidadDeEapb(nit, f.nombre).nombre;
       clave = 'otra:' + nombre;
       tipo = 'sin_contrato';
     }
@@ -352,5 +368,5 @@ async function consultarPorEapb(db, equipos) {
 module.exports = {
   EAPB, REGIMENES, TOPE_CONSULTAS, ErrorDeConsulta,
   prepararConsulta, resumirBases, consultarBases, consultar,
-  resumirPorEapb, consultarPorEapb, nombreLegible
+  resumirPorEapb, consultarPorEapb, nombreLegible, entidadDeEapb
 };
