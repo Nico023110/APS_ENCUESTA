@@ -26,7 +26,9 @@ console.log('\n=== 1. El mes ===');
   ['SOS RED DE SALUD DE LADERA NOV 2026.xlsx', '2026-11'], ['SOS RED DE SALUD DE LADERA SEPT 2026.xlsx', '2026-09'],
   ['287-2026_RED DE SALUD LA LADERA_OCTUBRE_2026.xlsx', '2026-10'], ['13326_10_26.zip', '2026-10'],
   ['MALLAMAS CONTRIBUTIVO NOVIEMBRE 2026 ESE LADERA.xlsx', '2026-11'], ['SOS_2026-11.xlsx', '2026-11'],
-  ['BASE NOV2026.csv', '2026-11'], ['Emssanar BD_ESE_LADERA_2026.xlsx', null], ['BASE ENE A MAR 2026.xlsx', null],
+  ['BASE NOV2026.csv', '2026-11'], ['LADERA_DIC2026.zip', '2026-12'],
+  ['13326_11_26 (1).zip', '2026-11'], ['13326_11_26(12).zip', '2026-11'], ['13326_11_26 - copia.zip', '2026-11'],
+  ['13326_11_26 - copia (2) (1).zip', '2026-11'], ['LADERA_DIC2026 (2).zip', '2026-12'], ['base (1).zip', null], ['Emssanar BD_ESE_LADERA_2026.xlsx', null], ['BASE ENE A MAR 2026.xlsx', null],
   ['base de diciembre', '2026-12'], ['', null]
 ].forEach(function (x) { const m = a.mesDeTexto(x[0], '2026-11-24'); verificar('«' + x[0] + '» → ' + x[1], m === x[1], String(m)); });
 verificar('diciembre sin año que llega en enero es del año anterior', a.mesDeTexto('base diciembre', '2027-01-05') === '2026-12');
@@ -36,6 +38,8 @@ m = a.determinarMes(['BD_ESE_LADERA_2026.xlsx'], 'RE: base de octubre', '2026-11
 verificar('un hilo viejo no fecha la base: se revisa', m.mes === null && /2026-10/.test(m.problema));
 m = a.determinarMes(['base nov 2026.xlsx'], 'RE: base de octubre', '2026-11-24');
 verificar('el nombre del archivo manda sobre el asunto', m.mes === '2026-11' && !m.deducido);
+m = a.determinarMes(['13326.TXT', '13326_11_26 (1).zip'], '', '2026-12-09');
+verificar('una descarga repetida conserva su mes: no toma el de llegada', m.mes === '2026-11' && !m.deducido, JSON.stringify(m));
 verificar('zip y archivo con meses distintos: se revisa', a.determinarMes(['base oct 2026.txt', '13326_11_26.zip'], '', '2026-11-24').mes === null);
 verificar('el mes anterior a enero', a.mesAnterior('2027-01') === '2026-12' && a.mesAnterior('2026-11') === '2026-10');
 
@@ -55,6 +59,11 @@ const libro = function (titulos, filas) {
 verificar('SOS, con cualquier nombre', a.reconocer('cualquiera.xlsx', libro(sos)) === 'SOS');
 verificar('otro Excel con documentos no es una base', a.reconocer('INFORME.xlsx', libro(['TipoIdentificacion', 'NumeroIdentificacion', 'Nombre'])) === null);
 verificar('Nueva EPS en texto', a.reconocer('13326.TXT', Buffer.from('IPT_RAZONSOC|AFI_TID_CODIGO|AFI_IDENTIFIC|AFI_ESAF_ESTADO_\n')) === 'NUEVA_EPS');
+verificar('Coosalud, en sus dos formatos',
+  a.reconocer('COOSALUD.csv', Buffer.from('NOMBRE_IPS;TIPO_ID;NUMERO_ID;REGIMEN;CODIGO_EPS;ESTADO\n')) === 'COOSALUD' &&
+  a.reconocer('LADERA_DIC2026.csv', Buffer.from('CODARS;TIPO_IDENTIFICACION;NUMERO_IDENTIFICACION;ESTADO;REGIMEN;IPS_PRIMARIA\n')) === 'COOSALUD');
+verificar('  y sin las columnas propias de Coosalud, no',
+  a.reconocer('LADERA.csv', Buffer.from('TIPO_IDENTIFICACION;NUMERO_IDENTIFICACION;ESTADO;REGIMEN\n')) === null);
 verificar('un programa no se mira', a.reconocer('SOS.exe', Buffer.from('x')) === null);
 
 console.log('\n=== 4. Controles ===');

@@ -78,8 +78,11 @@ const FIRMAS_MALLAMAS = [
   ['SerialBDUA', 'TpoDoc', 'NumDoc', 'IpsPrimerNivel'],
   ['SerialBDUA', 'Tipo_Doc', 'Num_doc', 'IPS_Primer_Nivel']
 ];
+/* El formato con que Coosalud mandó noviembre y diciembre de 2026. */
+const FIRMA_COOSALUD_2 = ['CODARS', 'TIPO_IDENTIFICACION', 'NUMERO_IDENTIFICACION', 'IPS_PRIMARIA', 'REGIMEN', 'ESTADO'];
 const TODAS_LAS_FIRMAS = Object.keys(FIRMAS).map(function (e) { return { eapb: e, columnas: FIRMAS[e] }; })
-  .concat(FIRMAS_MALLAMAS.map(function (c) { return { eapb: 'MALLAMAS', columnas: c }; }));
+  .concat(FIRMAS_MALLAMAS.map(function (c) { return { eapb: 'MALLAMAS', columnas: c }; }))
+  .concat([{ eapb: 'COOSALUD', columnas: FIRMA_COOSALUD_2 }]);
 
 /* Como se llaman las carpetas de BASES_POBLACION_EAPB. */
 const CARPETAS = { NUEVA_EPS: 'NUEVA EPS', ASMET_SALUD: 'ASMET SALUD' };
@@ -139,9 +142,16 @@ function desempacar(nombre, buffer) {
 
 /* ---------- El mes ---------- */
 
+/* Lo que agregan el navegador y Windows a un archivo repetido («13326_11_26
+   (1).zip», «… - copia (2).xlsx»): no es parte del nombre. Sin quitarlo, la
+   base de noviembre de Nueva EPS bajada otra vez en diciembre no dejaba leer
+   su mes y se cargó como la de diciembre (09/12/2026). */
+const MARCA_DE_REPETIDO = /(?:\s*\(\d{1,3}\)|\s*-\s*(?:COPIA|COPY))+\s*$/;
+
 /** El mes que dice un texto («SOS … NOV 2026», «13326_10_26», «2026-11»). @returns {string|null} AAAA-MM */
 function mesDeTexto(texto, llegada) {
-  const t = String(texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\.[A-Z]{3,4}$/, '');
+  const t = String(texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\.[A-Z]{3,4}$/, '')
+    .replace(MARCA_DE_REPETIDO, '');
   let m = /(?:^|\D)(20\d{2})[-_. ]?(0[1-9]|1[0-2])(?!\d)/.exec(t);
   if (m) return m[1] + '-' + m[2];
   m = /(?:^|\D)(0[1-9]|1[0-2])[-_](2\d)$/.exec(t);

@@ -131,6 +131,17 @@ r = leer('COOSALUD_2026-11.csv', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]),
 verificar('Coosalud: punto y coma, con la marca UTF-8 al comienzo; régimen y estado por fila',
   r.porRegimen.S[0].numero === '5000000001' && r.porRegimen.C[0].novedad === 'Estado Suspendido', JSON.stringify(r.porRegimen));
 
+r = leer('COOSALUD_2026-12.csv', Buffer.from(
+  'CODARS;TIPO_IDENTIFICACION;NUMERO_IDENTIFICACION;PRIMER_NOMBRE;ESTADO;REGIMEN;IPS_PRIMARIA\r\n' +
+  'ESS024;CC;5000000001;NombreSecreto;VIGENTE;SUBSIDIADO;RED DE SALUD DE LADERA EMPRESA SOCIAL DEL ESTADO\r\n' +
+  'EPSS42;TI;5000000002;NombreSecreto;VIGENTE - PENDIENTE INICIO COBERTURA RC;SUBSIDIADO;RED DE SALUD DE LADERA EMPRESA SOCIAL DEL ESTADO\r\n' +
+  'EPS042;CC;5000000003;NombreSecreto;VIGENTE;CONTRIBUTIVO;RED DE SALUD DE LADERA EMPRESA SOCIAL DEL ESTADO\r\n' +
+  'ESS024;CC;5000000004;NombreSecreto;VIGENTE;SUBSIDIADO;OTRO HOSPITAL\r\n'));
+verificar('Coosalud, el formato desde noviembre de 2026: otras columnas, y «VIGENTE» no es novedad',
+  r.porRegimen.S.length === 2 && r.porRegimen.C.length === 1 && r.porRegimen.S[0].numero === '5000000001' && r.porRegimen.S[0].tipo === 'CC' &&
+  r.porRegimen.S[0].novedad === null && r.porRegimen.S[1].novedad === 'Estado VIGENTE - PENDIENTE INICIO COBERTURA RC' &&
+  r.resumen.otraIps === 1, JSON.stringify(r));
+
 r = leer('ASMET_SALUD_2026-11.csv', Buffer.from(
   'EPS|SERIAL|CODIGO_DOCUMENTO|NRO_IDENTIFICACION|NOMBRE1\n"ASMET SALUD EPS SAS|1|CC|6000000001|""NombreSecreto"""\n'));
 verificar('Asmet: cada línea entre comillas; todo es subsidiado', r.porRegimen.S[0].numero === '6000000001' && r.porRegimen.S[0].tipo === 'CC', JSON.stringify(r));

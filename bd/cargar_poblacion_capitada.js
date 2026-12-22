@@ -127,8 +127,9 @@ function fechaLegible(texto) {
 }
 
 /* Qué columna es cada cosa en la base de cada EAPB. `numero` y `tipo` pueden
-   cambiar de nombre de un mes a otro (Mallamas). `regimen` y `novedad` reciben
-   un lector de columnas de la fila, y la hoja. */
+   cambiar de nombre de un mes a otro (Mallamas, Coosalud). `regimen` y `novedad` reciben
+   un lector de columnas de la fila, y la hoja. Coosalud cambió las suyas en
+   noviembre de 2026: se leen las dos formas. */
 const LECTORES = {
   EMSSANAR: {
     tipo: ['TipoIdentificacion'], numero: ['NumeroIdentificacion'], ips: ['NombreIPS'],
@@ -164,11 +165,13 @@ const LECTORES = {
     regimen: function () { return 'N'; }
   },
   COOSALUD: {
-    tipo: ['TIPO_ID'], numero: ['NUMERO_ID'], ips: ['NOMBRE_IPS'],
+    tipo: ['TIPO_ID', 'TIPO_IDENTIFICACION'], numero: ['NUMERO_ID', 'NUMERO_IDENTIFICACION'], ips: ['NOMBRE_IPS', 'IPS_PRIMARIA'],
     regimen: function (col) { return regimenDe(col('REGIMEN')); },
+    /* «Activo» en el formato de antes, «VIGENTE» en el nuevo. «VIGENTE -
+       PENDIENTE INICIO COBERTURA RC» o «… TRASLADO DE SALIDA» sí son novedad. */
     novedad: function (col) {
       const estado = col('ESTADO');
-      return estado && estado.toUpperCase() !== 'ACTIVO' ? 'Estado ' + estado : null;
+      return estado && !/^(ACTIVO|VIGENTE)$/i.test(estado) ? 'Estado ' + estado : null;
     }
   },
   ASMET_SALUD: {
